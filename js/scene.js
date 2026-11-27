@@ -202,7 +202,7 @@ export class Stage {
       if (e.pointerType !== 'mouse' || e.buttons) return;
       const dev = this.hit(e, this.hoverMeshes)?.object.userData.device;
       this.setHover(dev);
-      this.canvas.style.cursor = this.extra?.interactive && this.hit(e) ? 'pointer' : 'grab';
+      this.canvas.style.cursor = (this.extra?.interactive && this.hit(e)) || (dev && this.onDevice) ? 'pointer' : 'grab';
     });
     this.canvas.addEventListener('pointerleave', () => this.setHover(null));
 
@@ -862,6 +862,15 @@ export class Stage {
       const front = isRouter ? 1.05 : 0.85;
       dev.name = this.tag(d.label || d.id, 'name', (o) => o.set(g.position.x, g.position.y, g.position.z + front), 0, 0);
       dev.name.below = 6; dev.name.dev = dev;
+      // Gerät auch per Tastatur/Touch über sein Namensschild untersuchen
+      if (this.onDevice) {
+        dev.name.el.tabIndex = 0;
+        dev.name.el.setAttribute('role', 'button');
+        dev.name.el.setAttribute('aria-label', `${d.label || d.id} untersuchen`);
+        const open = () => { if (dev.visible !== false) this.onDevice?.(this.inspect(d.id)); };
+        dev.name.el.addEventListener('click', open);
+        dev.name.el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); open(); } });
+      }
     }
     for (const L of def.links) {
       const [a, b, o = {}] = L;
@@ -1352,8 +1361,30 @@ export class Stage {
       return !d || (d.visible && d.alpha > 0.4);
     });
   }
+  /** Was ein Gerät im aktuellen Schritt weiß und tut: Adresse, Nachbarn, Tabelle, Rolle in den Flüssen. */
+  inspect(id) {
+    const d = this.dev[id], s = this.s || {};
+    if (!d) return null;
+    const label = (x) => this.dev[x]?.def.label || x;
+    const sub = s.subs && s.subs[id] !== undefined ? s.subs[id] : d.def.sub;
+    const links = (this.def.links || []).filter(([a, b]) => a === id || b === id)
+      .map(([a, b, o = {}]) => ({ peer: label(a === id ? b : a), kind: o.kind || 'utp', note: o.label || '' }));
+    const tb = (s.tables || {})[id];
+    const table = tb ? { title: tb.title, cols: tb.cols, rows: tb.rows.map((r) => (Array.isArray(r) ? r : r.c)) } : null;
+    const flows = (s.flows || []).filter((f) => f.path.includes(id)).map((f) => {
+      const i = f.path.indexOf(id), last = f.path.length - 1;
+      const role = f.drop && i === last ? 'verwirft' : i === 0 ? 'sendet' : i === last ? 'empfängt' : 'leitet weiter';
+      return { role, label: String(f.label || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
+    });
+    return { id, kind: d.def.kind, name: d.def.label || id, sub: String(sub || '').replace(/<[^>]*>/g, ''), links, table, flows, hi: !!d.hi, step: s.title || '' };
+  }
+
   pick(e) {
-    if (!this.extra?.interactive) return;
+    if (!this.extra?.interactive) {
+      const dev = this.hit(e, this.hoverMeshes)?.object.userData.device;
+      if (dev && dev.visible !== false) this.onDevice?.(this.inspect(dev.def.id));
+      return;
+    }
     const h = this.hit(e);
     if (!h) return;
     const b = this.extra.bits[h.object.userData.i];

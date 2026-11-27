@@ -272,6 +272,8 @@ $('#root').innerHTML = `
       <div><dt><kbd>Leertaste</kbd></dt><dd>Abspielen oder pausieren</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Schritt oder Paket wiederholen</dd></div>
       <div><dt><kbd>0</kbd></dt><dd>Kamera zurücksetzen</dd></div>
+      <div><dt><kbd>A</kbd></dt><dd>Lektion automatisch abspielen</dd></div>
+      <div><dt>Klick auf Gerät</dt><dd>Inspektor mit Adressen und Tabellen · <kbd>Esc</kbd> schließt</dd></div>
       <div><dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Bits umschalten (Oktett-Übung)</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Netzwerk / Sequenz <span class="dlg-tag">nur Explorer</span></dd></div>
       <div><dt><kbd>Leertaste</kbd> · <kbd>.</kbd></dt><dd>Play/Pause · Einzelschritt · <kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>Z</kbd> Rückgängig <span class="dlg-tag">Simulator</span></dd></div>
@@ -307,6 +309,7 @@ $('#root').innerHTML = `
       <div class="stagewrap">
         <div class="metrics" id="metrics"></div>
         <div class="stage" id="stage"></div>
+        <aside class="insp card" id="insp" hidden tabindex="-1" aria-labelledby="inspTitle"></aside>
       </div>
       <div id="lessonTools" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
         <div class="legend" id="legend" style="position:static;max-width:100%"></div>
@@ -328,7 +331,7 @@ $('#root').innerHTML = `
 <main class="app" id="pageView" hidden><div class="page"><div class="page-in" id="page"></div></div></main>`;
 
 let stage = null;
-try { stage = new Stage($('#stage')); window.__stage = stage; stage.active = false; } catch {
+try { stage = new Stage($('#stage')); window.__stage = stage; stage.active = false; stage.onDevice = (info) => openInspector(info, true); $('#stage').classList.add('inspectable'); } catch {
   $('#stage').innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--muted);text-align:center;padding:20px">3D ist in diesem Browser nicht verfügbar (WebGL).<br>Text, Abfrage und Üben funktionieren trotzdem.</div>';
 }
 const lessonWrap = $('#lessonView .stagewrap');
@@ -393,6 +396,51 @@ $('#replayBtn').onclick = () => {
   setPauseIcon();
 };
 $('#pauseBtn').onclick = () => { stage?.togglePause(); setPauseIcon(); };
+/* Geräte-Inspektor: Klick auf ein Gerät oder sein Namensschild zeigt, was es weiß und tut */
+const KIND_INFO = {
+  pc: ['Endgerät', 'Schicht 3–7', 'Sendet und empfängt eigene Daten. Kennt seine IP-Adresse, die Maske, das Gateway und einen ARP-Cache.', [['ARP-Cache', 'arp -a · ip neigh'], ['IP-Konfiguration', 'ipconfig · ip addr']]],
+  switch: ['Switch', 'Schicht 2', 'Leitet Frames anhand der MAC-Adresstabelle an den richtigen Port. Unbekannte Ziele und Broadcasts flutet er.', [['MAC-Adresstabelle', 'show mac address-table'], ['VLANs', 'show vlan']]],
+  router: ['Router', 'Schicht 3', 'Verbindet Netze. Wählt für jedes Paket anhand der Routing-Tabelle den nächsten Hop und baut einen neuen Ethernet-Header.', [['Routing-Tabelle', 'show ip route'], ['ARP-Tabelle', 'show ip arp']]],
+  server: ['Server', 'Schicht 3–7', 'Bietet Dienste an, zum Beispiel Web, DNS oder DHCP, und lauscht dafür auf festen Ports.', [['Offene Ports', 'ss -tlnp · netstat -an'], ['ARP-Cache', 'ip neigh']]],
+  ap: ['Access Point', 'Schicht 2', 'Verbindet WLAN-Clients mit dem kabelgebundenen Netz und setzt 802.11-Frames in Ethernet-Frames um.', [['Verbundene Clients', 'Client-Liste im Controller']]],
+  cloud: ['Fremdes Netz', '–', 'Steht für Netze, die du nicht verwaltest, zum Beispiel das Internet oder ein Provider-Netz.', []],
+  firewall: ['Firewall', 'Schicht 3–7', 'Lässt Verkehr zwischen Zonen nur nach Regeln durch. Merkt sich erlaubte Verbindungen (stateful).', [['Regeln', 'Regelwerk der Firewall'], ['Verbindungen', 'State-Tabelle']]],
+};
+const LINK_NAME = { utp: 'Kupfer (RJ-45)', fiber: 'Glasfaser', trunk: 'Trunk (802.1Q)', console: 'Konsole' };
+let inspected = null, inspectorReturn = null;
+function openInspector(info, focus) {
+  if (!info) return;
+  const box = $('#insp');
+  const [type, layer, role, cmds] = KIND_INFO[info.kind] || [info.kind, '', '', []];
+  inspected = info.id;
+  if (focus) inspectorReturn = document.activeElement;
+  box.innerHTML = `<div class="insp-h"><div><small>${esc(type)} · ${esc(layer)}</small><h3 id="inspTitle">${esc(info.name)}</h3>${info.sub ? `<code>${esc(info.sub)}</code>` : ''}</div>
+      <button class="iconbtn" type="button" id="inspClose" aria-label="Inspektor schließen">${icon('x', 14)}</button></div>
+    <p class="insp-role">${role}</p>
+    ${info.flows.length ? `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><ul>${info.flows.map((f) => `<li><b>${f.role}</b> ${esc(f.label)} <span>${esc(f.from)} → ${esc(f.to)}</span></li>`).join('')}</ul></div>`
+      : `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><p class="insp-quiet">${info.hi ? 'Hervorgehoben, aber ohne Paketverkehr.' : 'Kein Paket läuft über dieses Gerät.'}</p></div>`}
+    ${info.table ? `<div class="insp-sec"><small>${esc(info.table.title).toUpperCase()} · STAND JETZT</small><table><tr>${info.table.cols.map((c) => `<th>${c}</th>`).join('')}</tr>${info.table.rows.length ? info.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${info.table.cols.length}" class="insp-quiet">(leer)</td></tr>`}</table></div>` : ''}
+    ${info.links.length ? `<div class="insp-sec"><small>VERBUNDEN MIT</small><ul>${info.links.map((l) => `<li>${esc(l.peer)} <span>${LINK_NAME[l.kind] || esc(l.kind)}${l.note ? ` · ${esc(String(l.note).replace(/<[^>]*>/g, ''))}` : ''}</span></li>`).join('')}</ul></div>` : ''}
+    ${cmds.length ? `<div class="insp-sec"><small>SO SIEHST DU ES AM ECHTEN GERÄT</small><ul>${cmds.map(([t, c]) => `<li>${t} <code>${esc(c)}</code></li>`).join('')}</ul></div>` : ''}`;
+  box.hidden = false;
+  $('#inspClose').onclick = () => closeInspector(true);
+  if (focus) box.focus({ preventScroll: true });
+}
+function closeInspector(restore) {
+  const box = $('#insp');
+  if (box.hidden) return;
+  box.hidden = true; inspected = null;
+  if (restore && inspectorReturn?.isConnected) inspectorReturn.focus({ preventScroll: true });
+  inspectorReturn = null;
+}
+function refreshInspector() {
+  if (!inspected || !stage) return;
+  const info = stage.inspect(inspected);
+  if (info && stage.s?.show && !stage.s.show.includes(inspected)) closeInspector(false);
+  else if (info) openInspector(info, false);
+  else closeInspector(false);
+}
+
 /* Auto-Modus: weiter, wenn die Animation einmal durchgelaufen ist und der Text gelesen sein kann */
 const auto = { on: false, since: 0, read: 0, lastT: 0, looped: false, last: true, next: null };
 function setAuto(on) {
@@ -677,7 +725,7 @@ function showNotFound(view) {
   showPage('missing', () => { $('#page').innerHTML = `<h1>${title}</h1><p>Prüfe den Link oder öffne die Übersicht.</p>${link}`; });
 }
 function showPage(view, fn, lesson) {
-  pe.hide(); sim.hide(); lz.stop($('#page')); cur.view = view; cur.lesson = lesson || cur.lesson;
+  pe.hide(); sim.hide(); lz.stop($('#page')); closeInspector(false); cur.view = view; cur.lesson = lesson || cur.lesson;
   if (stage) stage.active = false;
   document.title = ({ start: 'Netzwerk Labor · Kursübersicht', ueben: 'Üben · Netzwerk Labor', spick: 'Spickzettel · Netzwerk Labor', pfad: 'Lernpfad · Netzwerk Labor', ladezeit: 'Ladezeit-Labor · Netzwerk Labor', glossar: 'Glossar · Netzwerk Labor', p: 'Protokolle · Netzwerk Labor', sim: 'Simulator · Netzwerk Labor', missing: 'Nicht gefunden · Netzwerk Labor' })[view] || `${lesson?.title || 'Netzwerk Labor'} · Netzwerk Labor`;
   $('#lessonView').hidden = true; $('#pageView').hidden = false;
@@ -784,7 +832,7 @@ function showLesson(lesson, step, corrected) {
   const objDone = (at, i) => (practical(i) ? !!store.goals.oktett : store.done[lesson.id] || (seenSet.has(at) && step > at));
   $('#objs').innerHTML = lesson.objectives.map(([t, at], i) => `<li class="${objDone(at, i) ? 'done' : ''}"><i>${objDone(at, i) ? '✓' : ''}</i>${t}</li>`).join('');
   if (stage) stage.active = !quiz;
-  if (quiz) renderQuiz(lesson);
+  if (quiz) { closeInspector(false); renderQuiz(lesson); }
   else {
     renderStep(lesson, step, s, !fresh && wasVisible ? Math.sign(step - previousStep) : 0);
     if (corrected) $('#stepPanel').insertAdjacentHTML('afterbegin', routeNotice('Schritt'));
@@ -794,6 +842,7 @@ function showLesson(lesson, step, corrected) {
       if (stage.def !== lesson.scene) stage.load(lesson.scene);
       stage.onReadout = lesson.scene.type === 'octet' ? (m) => updateBits(m['BINÄR']) : null;
       stage.step(s);
+      refreshInspector();
     }
     setPauseIcon();
   }
@@ -1543,6 +1592,7 @@ addEventListener('keydown', (e) => {
   if (key === '?' && !e.repeat) { e.preventDefault(); $('#helpBtn').click(); return; }
   if (e.key === 'Escape') {
     if (drawer.classList.contains('open')) return openDrawer(false);
+    if (!$('#insp').hidden) return closeInspector(true);
     if (cur.view === 'sim' && sim.visible) { sim.key(e); return; }
     return;
   }
