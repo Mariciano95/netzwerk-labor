@@ -1,5 +1,7 @@
 # Netzwerk Labor
 
+von Robert Marić
+
 Interaktiver Lernkurs Netzwerktechnik für Fachinformatiker:innen (Systemintegration): 45 Lektionen mit 3D-Netzwerken, Abfragen, Übungen, Spickzettel, Glossar, Protokoll-Explorer (21 Protokolle) und interaktivem Netzwerk-Simulator mit 19"-Rack-Planer und 5 geführten FISI-Labs.
 
 ## Funktionen im Überblick
@@ -46,7 +48,8 @@ npm run build   # TypeScript nach js/sim/engine übersetzen
 
 ## Lizenzen
 
-- Inhalte und Code: Lernprojekt eines Auszubildenden, kostenlos zur Nutzung im Unterricht.
+- Autor: **Robert Marić**. Inhalte und Code: Lernprojekt eines Auszubildenden, kostenlos zur Nutzung im Unterricht.
 - three.js: MIT-Lizenz, siehe `vendor/three/LICENSE`.
-- Schrift JetBrains Mono: SIL Open Font License 1.1, siehe `fonts/OFL.txt`.
+- Schrift Geist und Geist Mono: SIL Open Font License 1.1, siehe `fonts/OFL-Geist.txt`.
+- Icons Lucide: ISC-Lizenz, siehe `vendor/lucide/LICENSE`. Gestaltung angelehnt an shadcn/ui (MIT-Lizenz).
 - Unabhängiges Lernprojekt, nicht verbunden mit Herstellern, Zertifizierungsanbietern oder Prüfungsstellen. Beispieladressen stammen meist aus Dokumentationsbereichen (RFC 5737, RFC 3849) oder privaten Netzen.

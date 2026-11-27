@@ -6,6 +6,7 @@ import { SECTIONS, ALL, LIVE, GLOSSARY } from './course.js';
 import { PROTOCOLS, META, TRIES } from './protocols.js';
 import { createExplorer } from './explorer.js';
 import { createSimulator } from './sim/index.js';
+import { icon } from './icons.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -241,35 +242,27 @@ function focusHeading(heading, preventScroll = true) {
 }
 
 const ICON = {
-  menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
-  search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
-  replay: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
-  pause: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
-  play: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>',
-  cam: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 3 8l9 5 9-5-9-5zM3 8v8l9 5 9-5V8"/></svg>',
-  bulb: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
-  arrowR: '→', arrowL: '←',
-  logo: `<svg viewBox="0 0 40 40" fill="none" stroke="#1d1b18" stroke-width="1.6" stroke-linejoin="round">
-    <path d="M20 6 34 14 20 22 6 14Z" fill="#cfe3b2"/><path d="M6 14v6l14 8 14-8v-6" fill="#b2d491"/><path d="M20 22v6"/>
-    <path d="M20 16 34 24 20 32 6 24" fill="none" stroke-dasharray="2 2" opacity=".5"/>
-    <circle cx="13" cy="13.5" r="2.2" fill="#fcdcbd"/><circle cx="27" cy="13.5" r="2.2" fill="#e7ddf5"/><circle cx="20" cy="10" r="2.2" fill="#d6e5f6"/>
-    <path d="M13 13.5 20 10 27 13.5" /></svg>`,
+  menu: icon('menu', 18), search: icon('search', 16), replay: icon('replay', 15), pause: icon('pause', 15), play: icon('play', 15),
+  cam: icon('cam', 15), bulb: icon('bulb', 14), arrowR: icon('arrowR', 15), arrowL: icon('arrowL', 15),
+  logo: `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#09090b"/>
+    <path d="M16 9.5 9.5 21h13Z" fill="none" stroke="#fafafa" stroke-width="1.6" stroke-linejoin="round" opacity=".55"/>
+    <circle cx="16" cy="9.5" r="3" fill="#fafafa"/><circle cx="9.5" cy="21.5" r="3" fill="#fafafa"/><circle cx="22.5" cy="21.5" r="3" fill="none" stroke="#fafafa" stroke-width="1.8"/></svg>`,
 };
 
 /* ---------------- Shell ---------------- */
 $('#root').innerHTML = `
 <header class="top">
   <button class="iconbtn" id="menuBtn" title="Kurs (M)" aria-label="Kursmenü öffnen" aria-expanded="false" aria-controls="drawer">${ICON.menu}</button>
-  <a class="brand" href="#/" title="Kursübersicht">${ICON.logo}<span>Netzwerk <mark>Labor</mark></span></a>
+  <a class="brand" href="#/" title="Kursübersicht">${ICON.logo}<span>Netzwerk <em>Labor</em></span></a>
   <label class="search">${ICON.search}<input id="q" aria-label="Lektion, Protokoll oder Port suchen" placeholder="Lektion, Protokoll, Port…" autocomplete="off"><kbd>⌘K</kbd></label>
-  <button class="iconbtn" id="helpBtn" title="Tastenkürzel (?)" aria-label="Tastenkürzel anzeigen" aria-haspopup="dialog">?</button>
+  <button class="iconbtn" id="helpBtn" title="Tastenkürzel (?)" aria-label="Tastenkürzel anzeigen" aria-haspopup="dialog">${icon('help', 17)}</button>
   <div class="exam" title="Netzwerktechnik für Fachinformatiker:innen"><span>FISI · Netzwerktechnik</span><b>interaktiv · kostenlos</b></div>
 </header>
 <dialog class="card shortcut-dialog" id="shortcutHelp" aria-labelledby="shortcutTitle">
   <div class="dlg-in">
     <div class="dlg-head">
       <h2 id="shortcutTitle">Tastenkürzel</h2>
-      <form method="dialog"><button class="iconbtn dlg-x" aria-label="Schließen">✕</button></form>
+      <form method="dialog"><button class="iconbtn dlg-x" aria-label="Schließen">${icon('x', 16)}</button></form>
     </div>
     <dl>
       <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Schritt oder Paket wechseln</dd></div>
@@ -289,14 +282,14 @@ $('#root').innerHTML = `
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer">
   <div class="tabs">
-    <button class="tab" data-go="#/">▣ Lernen</button>
-    <button class="tab" data-go="#/ueben">⚙ Üben</button>
-    <button class="tab" data-go="#/spick">▤ Spickzettel</button>
-    <button class="tab" data-go="#/glossar">≡ Glossar</button>
-    <button class="tab" data-go="#/p">⇄ Protokolle</button>
-    <button class="tab" data-go="#/sim">⬡ Simulator</button>
+    <button class="tab" data-go="#/">${icon('learn', 16)} Lernen</button>
+    <button class="tab" data-go="#/ueben">${icon('practice', 16)} Üben</button>
+    <button class="tab" data-go="#/spick">${icon('sheet', 16)} Spickzettel</button>
+    <button class="tab" data-go="#/glossar">${icon('glossary', 16)} Glossar</button>
+    <button class="tab" data-go="#/p">${icon('protocol', 16)} Protokolle</button>
+    <button class="tab" data-go="#/sim">${icon('sim', 16)} Simulator</button>
   </div>
-  <button class="iconbtn" id="drawerClose" aria-label="Menü schließen" style="position:absolute;right:12px;top:14px;width:28px;height:28px;font-size:13px">✕</button>
+  <button class="iconbtn" id="drawerClose" aria-label="Menü schließen" style="position:absolute;right:12px;top:14px;width:28px;height:28px">${icon('x', 14)}</button>
   <div class="tree" id="tree"></div>
   <div class="card prog" id="prog"></div>
 </aside>
@@ -486,7 +479,7 @@ function renderTree() {
   const q = $('#q').value.trim().toLowerCase();
   const total = ALL.length, live = LIVE.length, done = LIVE.filter((l) => store.done[l.id]).length;
   const planned = total - live;
-  let html = `<div class="tree-h"><span>▰ Kurs</span><small>${planned ? `${total} Lektionen · ${live} spielbar` : `${live} Lektionen`}</small></div>`;
+  let html = `<div class="tree-h"><span>${icon('course', 15)} Kurs</span><small>${planned ? `${total} Lektionen · ${live} spielbar` : `${live} Lektionen`}</small></div>`;
   let hits = 0;
   for (const s of SECTIONS) {
     const ls = s.lessons.filter((l) => !q || searchText(l).includes(q));
@@ -496,7 +489,7 @@ function renderTree() {
     const d = s.lessons.filter((l) => store.done[l.id]).length;
     html += `<details class="sec" ${open}><summary><span class="car">›</span><span class="fold" style="background:${s.color}"></span>${s.n}. ${s.title}<small>${d}/${s.lessons.length}</small></summary>`;
     for (const l of ls) {
-      const st = store.done[l.id] ? '✓' : l.steps ? '◆' : '·';
+      const st = store.done[l.id] ? icon('check', 13) : l.steps ? icon('dot', 12) : icon('circle', 10, 'faint');
       html += `<a class="les ${l.steps ? '' : 'plan'} ${store.done[l.id] ? 'done' : ''} ${cur.view === 'lesson' && l.id === cur.lesson?.id ? 'cur' : ''}" href="${lessonHash(l.id)}"><span class="st">${st}</span>${l.title}${l.steps ? (store.done[l.id] ? '' : '<span class="live">3D</span>') : '<span class="soon">geplant</span>'}</a>`;
     }
     html += '</details>';
@@ -506,7 +499,7 @@ function renderTree() {
     hits += protoHits.length;
     html += `<details class="sec" open><summary><span class="car">›</span><span class="fold" style="background:var(--blue)"></span>Protokoll-Explorer<small>${protoHits.length}</small></summary>`;
     for (const { p, why } of protoHits) {
-      html += `<a class="les proto-hit ${cur.view === 'p' && cur.protocol === p.id ? 'cur' : ''}" href="#/p/${p.id}"><span class="st">⇄</span>${esc(p.name)}<span class="live">${esc(why)}</span></a>`;
+      html += `<a class="les proto-hit ${cur.view === 'p' && cur.protocol === p.id ? 'cur' : ''}" href="#/p/${p.id}"><span class="st">${icon('protocol', 13)}</span>${esc(p.name)}<span class="live">${esc(why)}</span></a>`;
     }
     html += '</details>';
   }
@@ -515,7 +508,7 @@ function renderTree() {
     hits += simHits.length;
     html += `<details class="sec" open><summary><span class="car">›</span><span class="fold" style="background:var(--orange)"></span>Netzwerk-Simulator<small>${simHits.length}</small></summary>`;
     for (const { id, href, title, why, done: isDone } of simHits) {
-      html += `<a class="les sim-hit ${isDone ? 'done' : ''} ${cur.view === 'sim' && cur.id === id ? 'cur' : ''}" href="${href}"><span class="st">${isDone ? '✓' : '⬡'}</span>${esc(title)}<span class="live">${esc(why)}</span></a>`;
+      html += `<a class="les sim-hit ${isDone ? 'done' : ''} ${cur.view === 'sim' && cur.id === id ? 'cur' : ''}" href="${href}"><span class="st">${isDone ? icon('check', 13) : icon('sim', 13)}</span>${esc(title)}<span class="live">${esc(why)}</span></a>`;
     }
     html += '</details>';
   }
@@ -692,12 +685,12 @@ function showLesson(lesson, step, corrected) {
   if (fresh) {
     $('#crumbs').innerHTML = `<span>${sec.n}. ${sec.title}</span><span>Lektion ${idx} von ${sec.lessons.length}</span><span style="color:var(--muted-2)">${sec.domain}</span>`;
     $('#title').textContent = lesson.title;
-    $('#chips').innerHTML = `<span class="chip y">◷ ${lesson.min} Min.</span><span class="chip g">▮▮▯ ${lesson.level}</span><span class="chip v">☰ ${lesson.steps.length} Schritte</span>`;
+    $('#chips').innerHTML = `<span class="chip y">${icon('clock', 13)} ${lesson.min} Min.</span><span class="chip g">${icon('level', 13)} ${lesson.level}</span><span class="chip v">${icon('steps', 13)} ${lesson.steps.length} Schritte</span>`;
     $('#lede').textContent = lesson.lede;
     $('#metrics').innerHTML = lesson.metrics.map(([k, ic]) => `<div class="metric" data-k="${k}"><div class="k"><span>${ic}</span>${k}</div><div class="v">–</div></div>`).join('');
     $('#legend').innerHTML = lesson.scene.type === 'net'
       ? `<span><i style="background:#a6d38b"></i>Frame</span><span><i style="background:#e5534b"></i>Broadcast</span><span><i style="background:#7fc278"></i>Antwort</span><span><i style="background:#93c0ef"></i>IP-Header</span>`
-      : lesson.scene.type === 'octet' ? `<span><i style="background:#a6d38b"></i>Bit = 1</span><span><i style="background:#d9cfc1"></i>Bit = 0</span><span><i style="background:#f6cfa8"></i>wird geprüft</span>`
+      : lesson.scene.type === 'octet' ? `<span><i style="background:#a6d38b"></i>Bit = 1</span><span><i style="background:#d0d0d2"></i>Bit = 0</span><span><i style="background:#f6cfa8"></i>wird geprüft</span>`
         : lesson.scene.type === 'addr' ? `<span><i style="background:#7fb2ea"></i>Netz-Bit</span><span><i style="background:#f2a66b"></i>Host-Bit</span><span><i style="background:#e5534b"></i>Präfix-Grenze</span>`
         : `<span><i style="background:#5b9bd5"></i>Netzadresse</span><span><i style="background:#d0683a"></i>Broadcast</span><span><i style="background:#e5534b"></i>Host</span>`;
   }
@@ -708,7 +701,7 @@ function showLesson(lesson, step, corrected) {
       const tries = (TRIES[p.id] || []).length;
       return `<a class="proto-cta" href="#/p/${p.id}">
         <small>PROTOKOLL-EXPLORER (INTERAKTIV)</small>
-        <b>⇄ ${esc(p.name)} Paket für Paket →</b>
+        <b>${icon('protocol', 14)} ${esc(p.name)} Paket für Paket →</b>
         <span>${p.packets.length} Pakete${tries ? ` · ${tries} ${tries === 1 ? 'Aufgabe' : 'Aufgaben'}` : ''}</span>
       </a>`;
     }).join('');
@@ -718,16 +711,16 @@ function showLesson(lesson, step, corrected) {
       const meta = [lab.difficulty, lab.durationMin ? `~${lab.durationMin} Min.` : ''].filter(Boolean).join(' · ');
       return `<a class="sim-lab-cta${solved ? ' solved' : ''}" href="#/sim/lab/${esc(lab.id)}">
         <small>SIMULATOR-LAB (PRAXIS)${solved ? ' · ✓ GELÖST' : ''}</small>
-        <b>${solved ? '✓ ' : '⬡ '}${esc(lab.title)} →</b>
+        <b>${solved ? icon('check', 14) : icon('sim', 14)} ${esc(lab.title)} →</b>
         <span>${esc(lab.subtitle || lab.desc || 'Geführte Aufgabe im Netzwerk-Simulator')}${meta ? ` · ${esc(meta)}` : ''}</span>
       </a>`;
     }).join('');
     $('#sources').innerHTML = `<div class="ph">QUELLEN</div>
       ${protoCards}
       ${labCards}
-      <div class="primary"><small>KOSTENLOSES VIDEO (EXTERN)</small><a href="${jit.url}" target="_blank" rel="noopener">Jeremy's IT Lab · ${jit.day}: ${jit.title} ↗</a></div>
-      ${lesson.sources.filter(([t]) => !t.includes(jit.day)).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t} ↗</a>`).join('')}
-      ${lesson.old ? `<a href="${lesson.old}" target="_blank" rel="noopener">Ausführliche Text-Lektion mit Drill ↗</a>` : ''}
+      <div class="primary"><small>KOSTENLOSES VIDEO (EXTERN)</small><a href="${jit.url}" target="_blank" rel="noopener">Jeremy's IT Lab · ${jit.day}: ${jit.title} ${icon('ext', 12, 'ext')}</a></div>
+      ${lesson.sources.filter(([t]) => !t.includes(jit.day)).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t} ${icon('ext', 12, 'ext')}</a>`).join('')}
+      ${lesson.old ? `<a href="${lesson.old}" target="_blank" rel="noopener">Ausführliche Text-Lektion mit Drill ${icon('ext', 12, 'ext')}</a>` : ''}
       ${jit.url.includes('/@') ? `<small style="display:block;color:var(--muted-2);margin-top:6px">Im Kanal nach „${jit.day}“ suchen.</small>` : ''}
       <div class="ask">Etwas unklar? Frag in der Klasse, deine Lehrkraft oder einen KI-Assistenten: „Warum ist das so?“</div>`;
   }
@@ -944,7 +937,7 @@ function renderQuiz(lesson) {
         if (ai === q.ok) option.classList.add('right');
         else if (ai === picked) option.classList.add('wrong');
       });
-      question.insertAdjacentHTML('beforeend', `<div class="verdict ${ok ? 'ok' : 'no'}">${ok ? '✓ Richtig.' : `✕ Richtig ist: ${q.a[q.ok]}.`}${q.why ? ' ' + q.why : ''}</div>`);
+      question.insertAdjacentHTML('beforeend', `<div class="verdict ${ok ? 'ok' : 'no'}">${ok ? icon('check', 14) + ' Richtig.' : `${icon('x', 14)} Richtig ist: ${q.a[q.ok]}.`}${q.why ? ' ' + q.why : ''}</div>`);
       focusHeading($('.verdict', question));
       if (round.every(({ i }) => answers.has(i))) finish();
     });
@@ -958,7 +951,7 @@ function renderQuiz(lesson) {
     if (wrong.length) {
       result.style.background = 'var(--yellow)';
       result.textContent = `${score} / ${lesson.quiz.length} richtig. Du kannst die offenen Fragen nochmal versuchen.`;
-      $('#prev').insertAdjacentHTML('afterend', '<button class="btn go" id="again">Nochmal versuchen ↻</button>');
+      $('#prev').insertAdjacentHTML('afterend', `<button class="btn go" id="again">Nochmal versuchen ${icon('again', 15)}</button>`);
       $('#again').onclick = () => {
         retry = true;
         let slot;
@@ -1003,9 +996,9 @@ function renderStart() {
         <div class="hero-cta">
           ${next ? `<a class="btn go" href="${lessonHash(next.id, savedStep)}"><span><small>${store.last ? 'Weiter lernen' : 'Loslegen'}</small>${next.title}</span>→</a>` : ''}
           <a class="btn" href="#/ueben/faellig">Heute fällig: ${dueItems().length}</a>
-          <a class="btn${next ? '' : ' go'}" href="#/ueben">⚙ Üben</a>
-          <a class="btn" href="#/p">⇄ Protokoll-Explorer</a>
-          <a class="btn" href="#/sim">⬡ Simulator</a>
+          <a class="btn${next ? '' : ' go'}" href="#/ueben">${icon('practice', 15)} Üben</a>
+          <a class="btn" href="#/p">${icon('protocol', 15)} Protokoll-Explorer</a>
+          <a class="btn" href="#/sim">${icon('sim', 15)} Simulator</a>
         </div>
       </div>
       <div class="hero-stat">${ring(done / LIVE.length)}<b>${done}<small>/${LIVE.length}</small></b><span>Lektionen fertig</span></div>
@@ -1018,7 +1011,7 @@ function renderStart() {
         return `<div class="card seccard">
           <div class="sc-head"><span class="fold" style="background:${s.color}"></span><span class="n">${s.n}</span><b>${s.title}</b><small>${d}/${s.lessons.length}</small></div>
           <div class="sc-dom">${s.domain}</div>
-          <div class="sc-list">${s.lessons.map((l) => `<a class="lchip ${l.steps ? 'live' : 'plan'} ${store.done[l.id] ? 'done' : ''}" href="${lessonHash(l.id)}">${store.done[l.id] ? '✓ ' : l.steps ? '◆ ' : ''}${l.title}</a>`).join('')}</div>
+          <div class="sc-list">${s.lessons.map((l) => `<a class="lchip ${l.steps ? 'live' : 'plan'} ${store.done[l.id] ? 'done' : ''}" href="${lessonHash(l.id)}">${store.done[l.id] ? icon('check', 12) + ' ' : ''}${l.title}</a>`).join('')}</div>
           <div class="sc-bar"><i style="width:${(d / s.lessons.length) * 100}%;background:${s.color}"></i></div>
           <small class="sc-foot">${live.length} spielbar${planned ? ` · ${planned} geplant` : ''}</small>
         </div>`;
@@ -1026,8 +1019,9 @@ function renderStart() {
     </div>
     <footer class="card about">
       <b>Über dieses Projekt</b>
+      <p class="author">${icon('user', 14)} Erstellt von <b>Robert Marić</b></p>
       <p>Unabhängiges, kostenloses Lernprojekt von Azubis für Azubis (Fachinformatik Systemintegration). Nicht verbunden mit Herstellern, Zertifizierungsanbietern oder Prüfungsstellen. Befehlsbeispiele zeigen eine weit verbreitete Router- und Switch-CLI-Syntax; Protokolle folgen den offenen Standards (RFC, IEEE).</p>
-      <p>Weiterführende Links führen nur zu frei zugänglichen Quellen. Technik: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT-Lizenz), Schrift <a href="https://www.jetbrains.com/lp/mono/" target="_blank" rel="noopener">JetBrains Mono</a> (SIL Open Font License). Beispieladressen stammen meist aus Dokumentationsbereichen (RFC 5737, RFC 3849) oder privaten Netzen.</p>
+      <p>Weiterführende Links führen nur zu frei zugänglichen Quellen. Technik: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT-Lizenz), Schrift <a href="https://vercel.com/font" target="_blank" rel="noopener">Geist</a> (SIL Open Font License), Icons <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC-Lizenz), Gestaltung angelehnt an <a href="https://ui.shadcn.com" target="_blank" rel="noopener">shadcn/ui</a> (MIT-Lizenz). Beispieladressen stammen meist aus Dokumentationsbereichen (RFC 5737, RFC 3849) oder privaten Netzen.</p>
     </footer>`;
   wireMasteryBackup($('#page'), () => { renderStart(); renderTree(); });
 }
@@ -1042,10 +1036,10 @@ function renderPlanned(l) {
     <div class="titlerow"><h1>${l.title}</h1><span class="chip o">geplant</span><span class="chip y">Jeremy's IT Lab · ${l.jit.day}</span></div>
     <p class="lede">Diese Lektion ist in der Gliederung, aber noch nicht gebaut. Sie kommt dran, sobald die vorherigen sitzen (Zone der nächsten Entwicklung).</p>
     <div class="planned">
-      <div class="card box"><div class="empty3d"><div style="text-align:center"><div style="font-size:34px">⬡</div>3D-Bühne entsteht mit der Lektion</div></div></div>
+      <div class="card box"><div class="empty3d"><div style="text-align:center"><div>${icon('sim', 34)}</div>3D-Bühne entsteht mit der Lektion</div></div></div>
       <div style="display:flex;flex-direction:column;gap:14px">
         <div class="card box"><h3>DAS LERNST DU</h3><ul class="objs">${l.plan.map((p) => `<li><i></i>${p}</li>`).join('')}</ul></div>
-        <div class="card box"><h3>BIS DAHIN</h3><p style="margin:0;font-size:12.5px">Das Thema gibt es schon als kostenloses Video: ${l.jit.day} bei <a href="https://www.youtube.com/@JeremysITLab" target="_blank" rel="noopener">Jeremy's IT Lab ↗</a> anschauen.</p></div>
+        <div class="card box"><h3>BIS DAHIN</h3><p style="margin:0;font-size:12.5px">Das Thema gibt es schon als kostenloses Video: ${l.jit.day} bei <a href="https://www.youtube.com/@JeremysITLab" target="_blank" rel="noopener">Jeremy's IT Lab ${icon('ext', 12, 'ext')}</a> anschauen.</p></div>
         <div class="nav" style="grid-template-columns:1fr 1fr">
           ${prev ? `<a class="btn" href="${lessonHash(prev.id)}" style="text-decoration:none">${ICON.arrowL} ${prev.title}</a>` : '<span></span>'}
           ${next ? `<a class="btn go" href="${lessonHash(next.id)}" style="text-decoration:none"><span><small>Weiter:</small>${next.title}</span>${ICON.arrowR}</a>` : ''}
@@ -1272,7 +1266,7 @@ function renderDrill(focus = false) {
       ${drill.count ? '<p>Die nächste Wiederholung erscheint unter „Fällig“ und auf der Kursübersicht.</p>'
         : '<p>Alle geplanten Wiederholungen sind erledigt. Du kannst jederzeit frei weiterüben:</p>'}
       <div class="hero-cta">
-        ${drill.count ? '<button class="btn go" id="again">Neue Runde ↻</button>' : ''}
+        ${drill.count ? `<button class="btn go" id="again">Neue Runde ${icon('again', 15)}</button>` : ''}
         ${!drill.count ? '<a class="btn go" href="#/ueben/rechnen">Endlos-Rechnen →</a><a class="btn" href="#/ueben">Gemischt üben</a>' : ''}
         ${!drill.count && next ? `<a class="btn" href="${lessonHash(next.id)}">Weiter lernen →</a>` : ''}
         <a class="btn" href="#/">Zur Kursübersicht</a>
@@ -1322,7 +1316,7 @@ function renderDrill(focus = false) {
     const next = isMath
       ? 'Nächste Aufgabe'
       : drill.i + 1 < end ? 'Nächste Frage' : !retry && drill.missed.length ? 'Fehler wiederholen' : 'Ergebnis';
-    $('#fb').innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}">${ok ? '✓ Richtig. ' : '✕ Nicht ganz. '}${q.why}
+    $('#fb').innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}">${ok ? icon('check', 14) + ' Richtig. ' : icon('x', 14) + ' Nicht ganz. '}${q.why}
         ${q.lesson ? ` <a href="${lessonHash(q.lesson.id)}">Zur Lektion</a>` : ''}</div>
       <button class="btn go" id="nx" style="display:inline-flex;margin-top:12px">${next} →</button>`;
     $('#nx').onclick = nextQ;

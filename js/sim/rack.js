@@ -25,7 +25,7 @@ const DEVICE_BADGE = {
   pc: { code: 'PC', label: 'Arbeitsplatz-PC', accent: '#5b7fa6' },
   ap: { code: 'AP', label: 'WLAN-AP', accent: '#3ea6b8' },
   hub: { code: 'HUB', label: 'Ethernet-Hub', accent: '#a97926' },
-  cloud: { code: 'WAN', label: 'WAN / Übergabe', accent: '#6f6961' },
+  cloud: { code: 'WAN', label: 'WAN / Übergabe', accent: '#6a6a6e' },
 };
 
 const DEFAULT_WATTS = {
@@ -612,7 +612,7 @@ function renderPatchpanelFrontSvg(rackEntries, selection, runtimeState) {
     const entry = rackEntries[i] || null;
     const groupGap = Math.floor(i / 6) * 7;
     const x = 136 + i * 19 + groupGap;
-    let ledColor = '#4a453f';
+    let ledColor = '#46464b';
     let isSel = false;
     let tip = `Patchpanel PP-${i + 1} · Frei (Keystone Cat6A)`;
     if (entry) {
@@ -640,25 +640,25 @@ function renderPatchpanelFrontSvg(rackEntries, selection, runtimeState) {
         <title>${esc(tip)}</title>
         <rect x="-1.5" y="-4" width="17" height="25" rx="2" fill="transparent"/>
         <circle cx="7" cy="-2" r="1.7" fill="${ledColor}"/>
-        <rect x="0" y="1" width="14" height="12" rx="1.8" fill="${entry ? '#213447' : '#181614'}" stroke="${isSel ? '#f2c14e' : entry ? '#6daed9' : '#5a534c'}" stroke-width="${isSel ? '1.6' : '1'}"/>
+        <rect x="0" y="1" width="14" height="12" rx="1.8" fill="${entry ? '#213447' : '#16161c'}" stroke="${isSel ? '#f2c14e' : entry ? '#6daed9' : '#545458'}" stroke-width="${isSel ? '1.6' : '1'}"/>
         <rect x="3" y="2.8" width="8" height="2.6" rx="0.5" fill="#0d0c0b"/>
         <rect x="2.2" y="9.4" width="9.6" height="1.8" fill="#c9a554" opacity="0.8"/>
-        <text x="7" y="20" text-anchor="middle" font-size="6" font-weight="700" fill="${entry ? '#f4ebe0' : '#968d82'}">${i + 1}</text>
+        <text x="7" y="20" text-anchor="middle" font-size="6" font-weight="700" fill="${entry ? '#ececed' : '#8e8e91'}">${i + 1}</text>
       </g>
     `);
   }
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 30" aria-label="24-Port Keystone Patchpanel">
-      <rect x="0" y="0.8" width="640" height="28.4" rx="2.5" fill="#2b2724" stroke="#161412" stroke-width="1.3"/>
-      <rect x="0" y="0.8" width="15" height="28.4" rx="2" fill="#3d3833"/>
-      <rect x="625" y="0.8" width="15" height="28.4" rx="2" fill="#3d3833"/>
-      <circle cx="7.5" cy="8" r="2" fill="#161412" stroke="#756d63" stroke-width="0.9"/>
-      <circle cx="7.5" cy="22" r="2" fill="#161412" stroke="#756d63" stroke-width="0.9"/>
-      <circle cx="632.5" cy="8" r="2" fill="#161412" stroke="#756d63" stroke-width="0.9"/>
-      <circle cx="632.5" cy="22" r="2" fill="#161412" stroke="#756d63" stroke-width="0.9"/>
-      <text x="22" y="13.5" font-size="8" font-weight="800" fill="#f4ebe0" letter-spacing="0.05em">PATCHPANEL</text>
-      <text x="22" y="23" font-size="6.4" font-weight="600" fill="#a89f93">24× KEYSTONE · ${rackEntries.length} BELEGT</text>
+      <rect x="0" y="0.8" width="640" height="28.4" rx="2.5" fill="#28282d" stroke="#14141a" stroke-width="1.3"/>
+      <rect x="0" y="0.8" width="15" height="28.4" rx="2" fill="#39393e"/>
+      <rect x="625" y="0.8" width="15" height="28.4" rx="2" fill="#39393e"/>
+      <circle cx="7.5" cy="8" r="2" fill="#14141a" stroke="#6e6e72" stroke-width="0.9"/>
+      <circle cx="7.5" cy="22" r="2" fill="#14141a" stroke="#6e6e72" stroke-width="0.9"/>
+      <circle cx="632.5" cy="8" r="2" fill="#14141a" stroke="#6e6e72" stroke-width="0.9"/>
+      <circle cx="632.5" cy="22" r="2" fill="#14141a" stroke="#6e6e72" stroke-width="0.9"/>
+      <text x="22" y="13.5" font-size="8" font-weight="800" fill="#ececed" letter-spacing="0.05em">PATCHPANEL</text>
+      <text x="22" y="23" font-size="6.4" font-weight="600" fill="#a0a0a3">24× KEYSTONE · ${rackEntries.length} BELEGT</text>
       ${ports.join('')}
     </svg>
   `;
@@ -680,21 +680,21 @@ function renderPatchpanelRearSvg(rackEntries, selection) {
          ${entry ? `data-pp-rear-link-id="${esc(entry.link.id)}" data-pp-link-id="${esc(entry.link.id)}"` : ''}
          data-tip="${esc(tip)}">
         <title>${esc(tip)}</title>
-        <rect x="0" y="0" width="13.5" height="14" rx="1.6" fill="${entry ? '#2e3b46' : '#1b1917'}" stroke="${isSel ? '#f2c14e' : entry ? '#8fb2d4' : '#534d46'}" stroke-width="${isSel ? '1.6' : '1'}"/>
+        <rect x="0" y="0" width="13.5" height="14" rx="1.6" fill="${entry ? '#2e3b46' : '#19191f'}" stroke="${isSel ? '#f2c14e' : entry ? '#8fb2d4' : '#4e4e52'}" stroke-width="${isSel ? '1.6' : '1'}"/>
         <line x1="2.5" y1="3" x2="11" y2="3" stroke="#e59a5c" stroke-width="1.4"/>
         <line x1="2.5" y1="6.5" x2="11" y2="6.5" stroke="#7fc278" stroke-width="1.4"/>
         <line x1="2.5" y1="10" x2="11" y2="10" stroke="#6daed9" stroke-width="1.4"/>
-        <text x="6.7" y="22" text-anchor="middle" font-size="5.8" font-weight="700" fill="${entry ? '#f4ebe0' : '#857d73'}">${entry ? esc(entry.wallLabel) : i + 1}</text>
+        <text x="6.7" y="22" text-anchor="middle" font-size="5.8" font-weight="700" fill="${entry ? '#ececed' : '#7e7e82'}">${entry ? esc(entry.wallLabel) : i + 1}</text>
       </g>
     `);
   }
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 32" aria-label="Patchpanel Rückseite LSA+ Klemmleisten">
-      <rect x="0" y="0.8" width="640" height="30.4" rx="2.5" fill="#24211e" stroke="#141210" stroke-width="1.3"/>
-      <rect x="0" y="0.8" width="15" height="30.4" rx="2" fill="#3a3530"/>
-      <rect x="625" y="0.8" width="15" height="30.4" rx="2" fill="#3a3530"/>
-      <text x="22" y="13.5" font-size="7.6" font-weight="800" fill="#f4ebe0" letter-spacing="0.04em">LSA+ KLEMMLEISTEN</text>
+      <rect x="0" y="0.8" width="640" height="30.4" rx="2.5" fill="#212126" stroke="#121218" stroke-width="1.3"/>
+      <rect x="0" y="0.8" width="15" height="30.4" rx="2" fill="#36363b"/>
+      <rect x="625" y="0.8" width="15" height="30.4" rx="2" fill="#36363b"/>
+      <text x="22" y="13.5" font-size="7.6" font-weight="800" fill="#ececed" letter-spacing="0.04em">LSA+ KLEMMLEISTEN</text>
       <text x="22" y="23.5" font-size="6.3" font-weight="600" fill="#9fb6cc">Cat7 Verlegekabel → Wanddosen</text>
       ${blocks.join('')}
     </svg>
@@ -707,19 +707,19 @@ function renderRangierfeldSvg() {
     const x = 166 + i * 90;
     rings.push(`
       <g transform="translate(${x}, 3.5)">
-        <rect x="0" y="0" width="56" height="11" rx="3" fill="#141210" stroke="#4f4841" stroke-width="1"/>
-        <line x1="8" y1="5.5" x2="48" y2="5.5" stroke="#2d2925" stroke-width="3" stroke-dasharray="2 2"/>
-        <rect x="4" y="-1" width="4" height="13" rx="1.2" fill="#635b52"/>
-        <rect x="48" y="-1" width="4" height="13" rx="1.2" fill="#635b52"/>
+        <rect x="0" y="0" width="56" height="11" rx="3" fill="#121218" stroke="#49494e" stroke-width="1"/>
+        <line x1="8" y1="5.5" x2="48" y2="5.5" stroke="#2a2a2f" stroke-width="3" stroke-dasharray="2 2"/>
+        <rect x="4" y="-1" width="4" height="13" rx="1.2" fill="#5c5c60"/>
+        <rect x="48" y="-1" width="4" height="13" rx="1.2" fill="#5c5c60"/>
       </g>
     `);
   }
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 18" aria-label="1-HE Rangierfeld Kabelmanagement">
-      <rect x="0" y="0.6" width="640" height="16.8" rx="2" fill="#1e1b18" stroke="#11100e" stroke-width="1.1"/>
-      <rect x="0" y="0.6" width="15" height="16.8" rx="1.5" fill="#35302b"/>
-      <rect x="625" y="0.6" width="15" height="16.8" rx="1.5" fill="#35302b"/>
-      <text x="22" y="11.5" font-size="6.6" font-weight="800" fill="#a89f93" letter-spacing="0.06em">RANGIERFELD · 1 HE · BÜRSTENLEISTE</text>
+      <rect x="0" y="0.6" width="640" height="16.8" rx="2" fill="#1b1b20" stroke="#11100e" stroke-width="1.1"/>
+      <rect x="0" y="0.6" width="15" height="16.8" rx="1.5" fill="#313136"/>
+      <rect x="625" y="0.6" width="15" height="16.8" rx="1.5" fill="#313136"/>
+      <text x="22" y="11.5" font-size="6.6" font-weight="800" fill="#a0a0a3" letter-spacing="0.06em">RANGIERFELD · 1 HE · BÜRSTENLEISTE</text>
       ${rings.join('')}
     </svg>
   `;
@@ -734,14 +734,14 @@ function renderUpsSvg(telemetry, isRear) {
   if (isRear) {
     return `
       <svg class="sim-rack-unit-svg" viewBox="0 0 640 28" aria-label="USV 1500 VA Rückseite">
-        <rect x="0" y="0.8" width="640" height="26.4" rx="2.5" fill="#211f1d" stroke="#121110" stroke-width="1.3"/>
-        <rect x="0" y="0.8" width="15" height="26.4" rx="2" fill="#38332e"/>
-        <rect x="625" y="0.8" width="15" height="26.4" rx="2" fill="#38332e"/>
-        <text x="24" y="13" font-size="7.8" font-weight="800" fill="#f4ebe0">USV 1500 VA · RÜCKSEITE</text>
+        <rect x="0" y="0.8" width="640" height="26.4" rx="2.5" fill="#1f1f24" stroke="#121110" stroke-width="1.3"/>
+        <rect x="0" y="0.8" width="15" height="26.4" rx="2" fill="#343439"/>
+        <rect x="625" y="0.8" width="15" height="26.4" rx="2" fill="#343439"/>
+        <text x="24" y="13" font-size="7.8" font-weight="800" fill="#ececed">USV 1500 VA · RÜCKSEITE</text>
         <text x="24" y="22" font-size="6.4" font-weight="600" fill="#9fb6cc">Batterie-Bus · 230 V Ausgang → PDU A/B</text>
-        <rect x="260" y="6" width="64" height="16" rx="2.5" fill="#141311" stroke="#5b544c" stroke-width="1"/>
+        <rect x="260" y="6" width="64" height="16" rx="2.5" fill="#141311" stroke="#555559" stroke-width="1"/>
         <text x="292" y="16.5" text-anchor="middle" font-size="6.5" font-weight="800" fill="#7fc278">IEC IN 230V</text>
-        <rect x="340" y="6" width="84" height="16" rx="2.5" fill="#141311" stroke="#6f665d" stroke-width="1"/>
+        <rect x="340" y="6" width="84" height="16" rx="2.5" fill="#141311" stroke="#67676b" stroke-width="1"/>
         <text x="382" y="16.5" text-anchor="middle" font-size="6.5" font-weight="800" fill="#f2c14e">BATTERIE 48V</text>
         <text x="610" y="17" text-anchor="end" font-size="7.2" font-weight="800" fill="${barColor}">LAST ${pct}% · ~${telemetry.autonomyMin} MIN</text>
       </svg>
@@ -750,25 +750,25 @@ function renderUpsSvg(telemetry, isRear) {
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 30" aria-label="USV 1500 VA Unterbrechungsfreie Stromversorgung">
-      <rect x="0" y="0.8" width="640" height="28.4" rx="2.5" fill="#23201d" stroke="#13110f" stroke-width="1.3"/>
-      <rect x="0" y="0.8" width="15" height="28.4" rx="2" fill="#3a3530"/>
-      <rect x="625" y="0.8" width="15" height="28.4" rx="2" fill="#3a3530"/>
-      <circle cx="7.5" cy="15" r="2.1" fill="#13110f" stroke="#756d63" stroke-width="0.9"/>
-      <circle cx="632.5" cy="15" r="2.1" fill="#13110f" stroke="#756d63" stroke-width="0.9"/>
-      <text x="24" y="13.5" font-size="8.2" font-weight="800" fill="#f4ebe0" letter-spacing="0.05em">USV 1500 VA</text>
-      <text x="24" y="23" font-size="6.4" font-weight="600" fill="#a89f93">Online-Doppelwandler</text>
+      <rect x="0" y="0.8" width="640" height="28.4" rx="2.5" fill="#202025" stroke="#111117" stroke-width="1.3"/>
+      <rect x="0" y="0.8" width="15" height="28.4" rx="2" fill="#36363b"/>
+      <rect x="625" y="0.8" width="15" height="28.4" rx="2" fill="#36363b"/>
+      <circle cx="7.5" cy="15" r="2.1" fill="#111117" stroke="#6e6e72" stroke-width="0.9"/>
+      <circle cx="632.5" cy="15" r="2.1" fill="#111117" stroke="#6e6e72" stroke-width="0.9"/>
+      <text x="24" y="13.5" font-size="8.2" font-weight="800" fill="#ececed" letter-spacing="0.05em">USV 1500 VA</text>
+      <text x="24" y="23" font-size="6.4" font-weight="600" fill="#a0a0a3">Online-Doppelwandler</text>
 
       <rect x="148" y="4.5" width="276" height="21" rx="3" fill="#111d18" stroke="#4f6d5c" stroke-width="1.1"/>
       <circle cx="160" cy="15" r="3" fill="${barColor}"/>
       <text x="170" y="13.5" font-size="7" font-weight="800" fill="#9ad88c">${statusTxt} · 230 V / 50 Hz</text>
       <text x="170" y="22" font-size="6.6" font-weight="700" fill="#cfe6d6">Last: ${pct}% (~${telemetry.totalWatts} W) · Autonomie: ~${telemetry.autonomyMin} min</text>
 
-      <text x="440" y="12" font-size="6.3" font-weight="700" fill="#a89f93">LASTBALKEN</text>
-      <rect x="440" y="15.5" width="72" height="8" rx="2" fill="#151311" stroke="#534c44" stroke-width="0.9"/>
+      <text x="440" y="12" font-size="6.3" font-weight="700" fill="#a0a0a3">LASTBALKEN</text>
+      <rect x="440" y="15.5" width="72" height="8" rx="2" fill="#131319" stroke="#4d4d51" stroke-width="0.9"/>
       <rect x="442" y="17.5" width="${barW}" height="4" rx="1" fill="${barColor}"/>
 
-      <text x="528" y="12" font-size="6.3" font-weight="700" fill="#a89f93">AKKU</text>
-      <rect x="528" y="15.5" width="76" height="8" rx="2" fill="#151311" stroke="#534c44" stroke-width="0.9"/>
+      <text x="528" y="12" font-size="6.3" font-weight="700" fill="#a0a0a3">AKKU</text>
+      <rect x="528" y="15.5" width="76" height="8" rx="2" fill="#131319" stroke="#4d4d51" stroke-width="0.9"/>
       <rect x="530" y="17.5" width="72" height="4" rx="1" fill="#58d68d"/>
     </svg>
   `;
@@ -781,7 +781,7 @@ function renderPduSvg(devsInRack, isRear) {
     const powered = dev ? isDevicePowered(dev) : false;
     const x = 166 + i * 56;
     const isRedundant = isRear && i >= 4;
-    const borderCol = isRear ? (isRedundant ? '#b23b31' : '#5e564e') : '#5c554d';
+    const borderCol = isRear ? (isRedundant ? '#b23b31' : '#57575b') : '#56565a';
     const label = isRear ? (isRedundant ? `B${i - 3}` : `A${i + 1}`) : `${i + 1}`;
     const tip = dev
       ? `PDU-Ausgang ${label}: ${dev.name} (${powered ? 'EIN' : 'AUS'}) · Klick schaltet Strom`
@@ -793,32 +793,32 @@ function renderPduSvg(devsInRack, isRear) {
          data-pdu-slot="${isRear ? (isRedundant ? `b-${i - 3}` : `a-${i + 1}`) : `f-${i + 1}`}"
          data-tip="${esc(tip)}">
         <title>${esc(tip)}</title>
-        <rect x="0" y="0" width="46" height="20" rx="3" fill="#181614" stroke="${borderCol}" stroke-width="1.1"/>
-        <circle cx="8" cy="10" r="2.2" fill="${dev ? (powered ? '#58d68d' : '#e5534b') : '#46413b'}"/>
+        <rect x="0" y="0" width="46" height="20" rx="3" fill="#16161c" stroke="${borderCol}" stroke-width="1.1"/>
+        <circle cx="8" cy="10" r="2.2" fill="${dev ? (powered ? '#58d68d' : '#e5534b') : '#424247'}"/>
         ${
           isRear
-            ? `<rect x="15" y="4.5" width="18" height="11" rx="1.5" fill="#0d0c0b" stroke="#6c645b" stroke-width="0.8"/>
+            ? `<rect x="15" y="4.5" width="18" height="11" rx="1.5" fill="#0d0c0b" stroke="#656569" stroke-width="0.8"/>
                <rect x="18" y="8" width="2" height="4" fill="#c9a554"/>
                <rect x="23" y="6.5" width="2" height="4" fill="#c9a554"/>
                <rect x="28" y="8" width="2" height="4" fill="#c9a554"/>`
-            : `<circle cx="20" cy="10" r="2" fill="#0c0b0a" stroke="#7a7268" stroke-width="0.8"/>
-               <circle cx="30" cy="10" r="2" fill="#0c0b0a" stroke="#7a7268" stroke-width="0.8"/>`
+            : `<circle cx="20" cy="10" r="2" fill="#0c0b0a" stroke="#737377" stroke-width="0.8"/>
+               <circle cx="30" cy="10" r="2" fill="#0c0b0a" stroke="#737377" stroke-width="0.8"/>`
         }
-        <text x="40" y="12.5" text-anchor="middle" font-size="6.2" font-weight="800" fill="#cfc6b8">${esc(label)}</text>
+        <text x="40" y="12.5" text-anchor="middle" font-size="6.2" font-weight="800" fill="#c7c7c9">${esc(label)}</text>
       </g>
     `);
   }
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 28" aria-label="PDU 230V Steckdosenleiste">
-      <rect x="0" y="0.8" width="640" height="26.4" rx="2.5" fill="#26221f" stroke="#141210" stroke-width="1.3"/>
-      <rect x="0" y="0.8" width="15" height="26.4" rx="2" fill="#3a3530"/>
-      <rect x="625" y="0.8" width="15" height="26.4" rx="2" fill="#3a3530"/>
+      <rect x="0" y="0.8" width="640" height="26.4" rx="2.5" fill="#232328" stroke="#121218" stroke-width="1.3"/>
+      <rect x="0" y="0.8" width="15" height="26.4" rx="2" fill="#36363b"/>
+      <rect x="625" y="0.8" width="15" height="26.4" rx="2" fill="#36363b"/>
       <rect x="22" y="6" width="24" height="16" rx="2.5" fill="#b93226" stroke="#f0786c" stroke-width="1"/>
       <text x="34" y="16.5" text-anchor="middle" font-size="7.2" font-weight="800" fill="#fff">I / O</text>
       <circle cx="56" cy="14" r="2.6" fill="#58d68d"/>
-      <text x="65" y="12.5" font-size="7.8" font-weight="800" fill="#f4ebe0" letter-spacing="0.04em">${isRear ? 'PDU A / B' : 'PDU 230V'}</text>
-      <text x="65" y="21.5" font-size="6.2" font-weight="600" fill="#a89f93">${isRear ? 'IEC C13 · Klick = ⏻' : '8× 16 A · Schutzleiter'}</text>
+      <text x="65" y="12.5" font-size="7.8" font-weight="800" fill="#ececed" letter-spacing="0.04em">${isRear ? 'PDU A / B' : 'PDU 230V'}</text>
+      <text x="65" y="21.5" font-size="6.2" font-weight="600" fill="#a0a0a3">${isRear ? 'IEC C13 · Klick = ⏻' : '8× 16 A · Schutzleiter'}</text>
       ${outlets.join('')}
     </svg>
   `;
@@ -841,12 +841,12 @@ function renderPortSocketSvg(dev, iface, x, y, linkInfo, runtimeState, selection
 
   let socketBody = '';
   if (media === 'sfp-1g' || media === 'sfp-10g') {
-    const rim = media === 'sfp-10g' ? '#d9a441' : '#b8b2a8';
+    const rim = media === 'sfp-10g' ? '#d9a441' : '#b3b3b5';
     const subTag = media === 'sfp-10g' ? '10G' : 'SFP';
     socketBody = `
-      <rect x="0" y="5" width="23" height="14" rx="2" fill="#23201d" stroke="${isArmed ? '#f2c14e' : isCompat ? '#7fc278' : rim}" stroke-width="${isArmed || isCompat ? '1.8' : '1.3'}"/>
-      <rect x="2.8" y="7.5" width="7.5" height="8.5" rx="1" fill="#100f0e" stroke="#5d5750" stroke-width="0.7"/>
-      <rect x="12.5" y="7.5" width="7.5" height="8.5" rx="1" fill="#100f0e" stroke="#5d5750" stroke-width="0.7"/>
+      <rect x="0" y="5" width="23" height="14" rx="2" fill="#202025" stroke="${isArmed ? '#f2c14e' : isCompat ? '#7fc278' : rim}" stroke-width="${isArmed || isCompat ? '1.8' : '1.3'}"/>
+      <rect x="2.8" y="7.5" width="7.5" height="8.5" rx="1" fill="#100f0e" stroke="#58585c" stroke-width="0.7"/>
+      <rect x="12.5" y="7.5" width="7.5" height="8.5" rx="1" fill="#100f0e" stroke="#58585c" stroke-width="0.7"/>
       <text x="11.5" y="14" text-anchor="middle" font-size="5" font-weight="800" fill="${rim}">${subTag}</text>
     `;
   } else if (media === 'console') {
@@ -866,9 +866,9 @@ function renderPortSocketSvg(dev, iface, x, y, linkInfo, runtimeState, selection
       <circle cx="13.5" cy="14.5" r="1" fill="#e59a82"/>
     `;
   } else {
-    const rim = media === 'rj45-100m' ? '#8c8378' : '#737f8c';
+    const rim = media === 'rj45-100m' ? '#848487' : '#737f8c';
     socketBody = `
-      <rect x="0" y="5" width="21" height="14" rx="2" fill="#181614" stroke="${isArmed ? '#f2c14e' : isCompat ? '#7fc278' : rim}" stroke-width="${isArmed || isCompat ? '1.8' : '1.2'}"/>
+      <rect x="0" y="5" width="21" height="14" rx="2" fill="#16161c" stroke="${isArmed ? '#f2c14e' : isCompat ? '#7fc278' : rim}" stroke-width="${isArmed || isCompat ? '1.8' : '1.2'}"/>
       <rect x="5.5" y="6.5" width="10" height="2.8" rx="0.5" fill="#0a0908"/>
       <rect x="3" y="9.3" width="15" height="7.5" rx="0.8" fill="#100f0e"/>
       <line x1="5" y1="14.5" x2="5" y2="16.8" stroke="#d4af37" stroke-width="0.9"/>
@@ -898,7 +898,7 @@ function renderPortSocketSvg(dev, iface, x, y, linkInfo, runtimeState, selection
       <rect x="-2" y="-1" width="${width + 4}" height="28" rx="3.5" fill="transparent" class="sim-rack-port-hit"/>
       <circle cx="${width / 2}" cy="1.8" r="2.1" class="sim-rack-led ${esc(ledCls)}"/>
       ${socketBody}
-      <text x="${width / 2}" y="25.5" text-anchor="middle" font-size="6.1" font-weight="700" fill="#cfc6b8">${esc(shortLabel)}</text>
+      <text x="${width / 2}" y="25.5" text-anchor="middle" font-size="6.1" font-weight="700" fill="#c7c7c9">${esc(shortLabel)}</text>
     </g>
   `;
 }
@@ -918,18 +918,18 @@ function renderServerFrontSvg(dev, linkIndex, runtimeState, selection, armedPort
     const row = Math.floor(i / 4);
     const bx = 174 + col * 70;
     const by = 8 + row * 28;
-    const driveLed = !powered ? '#3c3732' : i < 6 ? '#58d68d' : '#f2c14e';
+    const driveLed = !powered ? '#38383d' : i < 6 ? '#58d68d' : '#f2c14e';
     bays.push(`
       <g class="sim-rack-drive-bay" transform="translate(${bx}, ${by})">
-        <rect x="0" y="0" width="64" height="23" rx="2.4" fill="#1d1a17" stroke="#524b44" stroke-width="1"/>
-        <rect x="3" y="3" width="10" height="17" rx="1.4" fill="#3a342e" stroke="#685f56" stroke-width="0.7"/>
+        <rect x="0" y="0" width="64" height="23" rx="2.4" fill="#1a1a1f" stroke="#4c4c51" stroke-width="1"/>
+        <rect x="3" y="3" width="10" height="17" rx="1.4" fill="#35353a" stroke="#606064" stroke-width="0.7"/>
         <rect x="5" y="6" width="2.8" height="11" rx="0.8" fill="#d0683a" opacity="${powered ? '0.85' : '0.35'}"/>
         <circle cx="19" cy="7.5" r="1.8" fill="${driveLed}"/>
-        <circle cx="19" cy="15.5" r="1.4" fill="${powered ? '#4c5968' : '#35312c'}"/>
-        <line x1="25" y1="6.5" x2="58" y2="6.5" stroke="#36312c" stroke-width="1.4"/>
-        <line x1="25" y1="11.5" x2="58" y2="11.5" stroke="#36312c" stroke-width="1.4"/>
-        <line x1="25" y1="16.5" x2="58" y2="16.5" stroke="#36312c" stroke-width="1.4"/>
-        <text x="59" y="20.5" text-anchor="end" font-size="5" font-weight="700" fill="#8f867b">NVMe ${i}</text>
+        <circle cx="19" cy="15.5" r="1.4" fill="${powered ? '#4c5968' : '#313136'}"/>
+        <line x1="25" y1="6.5" x2="58" y2="6.5" stroke="#323237" stroke-width="1.4"/>
+        <line x1="25" y1="11.5" x2="58" y2="11.5" stroke="#323237" stroke-width="1.4"/>
+        <line x1="25" y1="16.5" x2="58" y2="16.5" stroke="#323237" stroke-width="1.4"/>
+        <text x="59" y="20.5" text-anchor="end" font-size="5" font-weight="700" fill="#87878a">NVMe ${i}</text>
       </g>
     `);
   }
@@ -956,20 +956,20 @@ function renderServerFrontSvg(dev, linkIndex, runtimeState, selection, armedPort
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 68" aria-label="${esc(dev.name)} (2-HE Server Vorderseite)">
-      <rect x="0" y="1" width="640" height="66" rx="3" fill="#2a2622" stroke="#151311" stroke-width="1.4"/>
-      <rect x="0" y="1" width="15" height="66" rx="2" fill="#3d3833"/>
-      <rect x="625" y="1" width="15" height="66" rx="2" fill="#3d3833"/>
-      <circle cx="7.5" cy="12" r="2.2" fill="#151311" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="7.5" cy="56" r="2.2" fill="#151311" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="632.5" cy="12" r="2.2" fill="#151311" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="632.5" cy="56" r="2.2" fill="#151311" stroke="#7c7369" stroke-width="0.9"/>
+      <rect x="0" y="1" width="640" height="66" rx="3" fill="#27272c" stroke="#131319" stroke-width="1.4"/>
+      <rect x="0" y="1" width="15" height="66" rx="2" fill="#39393e"/>
+      <rect x="625" y="1" width="15" height="66" rx="2" fill="#39393e"/>
+      <circle cx="7.5" cy="12" r="2.2" fill="#131319" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="7.5" cy="56" r="2.2" fill="#131319" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="632.5" cy="12" r="2.2" fill="#131319" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="632.5" cy="56" r="2.2" fill="#131319" stroke="#747478" stroke-width="0.9"/>
 
       <rect x="17" y="3" width="4" height="62" rx="1.5" fill="#558b4e"/>
       <rect x="26" y="7" width="36" height="13" rx="2.8" fill="#558b4e"/>
       <text x="44" y="16" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">2U SRV</text>
 
       <!-- Power LED + Blue UID Locator LED -->
-      <circle cx="73" cy="13.5" r="3" fill="${powered ? '#58d68d' : '#b23b31'}" stroke="#151311" stroke-width="0.8"/>
+      <circle cx="73" cy="13.5" r="3" fill="${powered ? '#58d68d' : '#b23b31'}" stroke="#131319" stroke-width="0.8"/>
       <g class="sim-rack-uid-led" data-uid-device-id="${esc(dev.id)}" role="button" tabindex="0">
         <title>UID-Locator-LED (${uidOn ? 'leuchtet blau' : 'aus'}) · Klick zum Umschalten</title>
         <rect x="83" y="8" width="24" height="11" rx="2.5" fill="${uidOn ? '#2d7ff9' : '#1b2430'}" stroke="${uidOn ? '#8ec5ff' : '#4d5d73'}" stroke-width="1"/>
@@ -982,13 +982,13 @@ function renderServerFrontSvg(dev, linkIndex, runtimeState, selection, armedPort
           : ''
       }
 
-      <text x="26" y="33" font-size="10.5" font-weight="800" fill="#f9f2e8">${esc(nameClip)}</text>
-      <text x="26" y="44" font-size="7.6" font-weight="600" fill="#bfb6a8">${esc(ipClip || '2-HE Rack-Server')}</text>
+      <text x="26" y="33" font-size="10.5" font-weight="800" fill="#f3f3f4">${esc(nameClip)}</text>
+      <text x="26" y="44" font-size="7.6" font-weight="600" fill="#b7b7b9">${esc(ipClip || '2-HE Rack-Server')}</text>
       <text x="26" y="57" font-size="6.4" font-weight="700" fill="#8fb2d4">8× Hot-Swap NVMe · Dual-PSU</text>
 
-      <line x1="166" y1="6" x2="166" y2="62" stroke="#443e38" stroke-width="1"/>
+      <line x1="166" y1="6" x2="166" y2="62" stroke="#3f3f44" stroke-width="1"/>
       ${bays.join('')}
-      <line x1="458" y1="6" x2="458" y2="62" stroke="#443e38" stroke-width="1"/>
+      <line x1="458" y1="6" x2="458" y2="62" stroke="#3f3f44" stroke-width="1"/>
       <text x="468" y="28" font-size="5.6" font-weight="700" fill="#9fb6cc">RÜCKSEITEN-NICS:</text>
       ${rearStubs}
     </svg>
@@ -1009,9 +1009,9 @@ function renderServerRearSvg(dev, linkIndex, runtimeState, selection, armedPort,
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 68" aria-label="${esc(dev.name)} (2-HE Server Rückseite)">
-      <rect x="0" y="1" width="640" height="66" rx="3" fill="#23201d" stroke="#141210" stroke-width="1.4"/>
-      <rect x="0" y="1" width="15" height="66" rx="2" fill="#3a3530"/>
-      <rect x="625" y="1" width="15" height="66" rx="2" fill="#3a3530"/>
+      <rect x="0" y="1" width="640" height="66" rx="3" fill="#202025" stroke="#121218" stroke-width="1.4"/>
+      <rect x="0" y="1" width="15" height="66" rx="2" fill="#36363b"/>
+      <rect x="625" y="1" width="15" height="66" rx="2" fill="#36363b"/>
 
       <!-- PSU 1 (PDU A) -->
       <g class="sim-rack-psu" transform="translate(22, 7)"
@@ -1019,14 +1019,14 @@ function renderServerRearSvg(dev, linkIndex, runtimeState, selection, armedPort,
          data-psu-anchor="${esc(dev.id)}::a"
          role="button" tabindex="0">
         <title>PSU 1 (IEC C14 → PDU A) · Klick schaltet Strom (${powered ? 'EIN' : 'AUS'})</title>
-        <rect x="0" y="0" width="92" height="24" rx="2.5" fill="#181614" stroke="#665e55" stroke-width="1.1"/>
-        <rect x="5" y="5" width="22" height="14" rx="1.5" fill="#0d0c0b" stroke="#857d73" stroke-width="0.9"/>
+        <rect x="0" y="0" width="92" height="24" rx="2.5" fill="#16161c" stroke="#5f5f63" stroke-width="1.1"/>
+        <rect x="5" y="5" width="22" height="14" rx="1.5" fill="#0d0c0b" stroke="#7e7e82" stroke-width="0.9"/>
         <rect x="9" y="9" width="2.2" height="5" fill="#c9a554"/>
         <rect x="14.5" y="7" width="2.2" height="5" fill="#c9a554"/>
         <rect x="20" y="9" width="2.2" height="5" fill="#c9a554"/>
         <circle cx="36" cy="12" r="2.6" fill="${powered ? '#58d68d' : '#e5534b'}"/>
-        <text x="44" y="10.5" font-size="6.8" font-weight="800" fill="#f4ebe0">PSU 1</text>
-        <text x="44" y="19" font-size="5.6" font-weight="700" fill="#a89f93">IEC C14 · PDU A</text>
+        <text x="44" y="10.5" font-size="6.8" font-weight="800" fill="#ececed">PSU 1</text>
+        <text x="44" y="19" font-size="5.6" font-weight="700" fill="#a0a0a3">IEC C14 · PDU A</text>
       </g>
 
       <!-- PSU 2 (PDU B Redundant) -->
@@ -1045,10 +1045,10 @@ function renderServerRearSvg(dev, linkIndex, runtimeState, selection, armedPort,
         <text x="44" y="19" font-size="5.6" font-weight="700" fill="#d99a92">Redundant · PDU B</text>
       </g>
 
-      <line x1="122" y1="6" x2="122" y2="62" stroke="#443e38" stroke-width="1"/>
-      <text x="132" y="21" font-size="9.5" font-weight="800" fill="#f9f2e8">${esc(nameClip)}</text>
+      <line x1="122" y1="6" x2="122" y2="62" stroke="#3f3f44" stroke-width="1"/>
+      <text x="132" y="21" font-size="9.5" font-weight="800" fill="#f3f3f4">${esc(nameClip)}</text>
       <text x="132" y="32" font-size="6.8" font-weight="700" fill="#9fb6cc">RÜCKSEITE · NICS</text>
-      <text x="132" y="45" font-size="6.4" font-weight="600" fill="#a89f93">${powered ? 'Dual-PSU aktiv' : 'Stromlos (AUS)'}</text>
+      <text x="132" y="45" font-size="6.4" font-weight="600" fill="#a0a0a3">${powered ? 'Dual-PSU aktiv' : 'Stromlos (AUS)'}</text>
 
       <!-- Echte Server-NICs (eth0, eth1, sfp0) -->
       ${portSvgs}
@@ -1057,7 +1057,7 @@ function renderServerRearSvg(dev, linkIndex, runtimeState, selection, armedPort,
       <g transform="translate(432, 24)">
         <title>BMC / IPMI Management-Port (mgmt0) · Out-of-Band Fernwartung</title>
         <rect x="0" y="0" width="68" height="36" rx="3" fill="#1a222b" stroke="#5b7fa6" stroke-width="1.1"/>
-        <circle cx="13" cy="8" r="2" fill="${powered ? '#f2c14e' : '#534c44'}"/>
+        <circle cx="13" cy="8" r="2" fill="${powered ? '#f2c14e' : '#4d4d51'}"/>
         <rect x="6" y="12" width="16" height="12" rx="1.6" fill="#0d1117" stroke="#6daed9" stroke-width="1"/>
         <text x="27" y="15" font-size="6.6" font-weight="800" fill="#dcebf7">mgmt0</text>
         <text x="27" y="24" font-size="5.6" font-weight="700" fill="#8fb2d4">BMC/IPMI</text>
@@ -1066,23 +1066,23 @@ function renderServerRearSvg(dev, linkIndex, runtimeState, selection, armedPort,
 
       <!-- Abluft-Lüftergitter rechts unten -->
       <g transform="translate(514, 25)" opacity="${powered ? '0.9' : '0.4'}">
-        <rect x="0" y="0" width="34" height="34" rx="4" fill="#171513" stroke="#4d463f" stroke-width="1"/>
-        <circle cx="17" cy="17" r="12" fill="none" stroke="#5b544c" stroke-width="1"/>
-        <circle cx="17" cy="17" r="7" fill="none" stroke="#5b544c" stroke-width="0.9"/>
-        <circle cx="17" cy="17" r="2.5" fill="#6f665d"/>
+        <rect x="0" y="0" width="34" height="34" rx="4" fill="#15151b" stroke="#47474c" stroke-width="1"/>
+        <circle cx="17" cy="17" r="12" fill="none" stroke="#555559" stroke-width="1"/>
+        <circle cx="17" cy="17" r="7" fill="none" stroke="#555559" stroke-width="0.9"/>
+        <circle cx="17" cy="17" r="2.5" fill="#67676b"/>
       </g>
       <g transform="translate(554, 25)" opacity="${powered ? '0.9' : '0.4'}">
-        <rect x="0" y="0" width="34" height="34" rx="4" fill="#171513" stroke="#4d463f" stroke-width="1"/>
-        <circle cx="17" cy="17" r="12" fill="none" stroke="#5b544c" stroke-width="1"/>
-        <circle cx="17" cy="17" r="7" fill="none" stroke="#5b544c" stroke-width="0.9"/>
-        <circle cx="17" cy="17" r="2.5" fill="#6f665d"/>
+        <rect x="0" y="0" width="34" height="34" rx="4" fill="#15151b" stroke="#47474c" stroke-width="1"/>
+        <circle cx="17" cy="17" r="12" fill="none" stroke="#555559" stroke-width="1"/>
+        <circle cx="17" cy="17" r="7" fill="none" stroke="#555559" stroke-width="0.9"/>
+        <circle cx="17" cy="17" r="2.5" fill="#67676b"/>
       </g>
     </svg>
   `;
 }
 
 function renderNetGearFrontSvg(dev, linkIndex, runtimeState, selection, armedPort, ppMap) {
-  const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6f6961' };
+  const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6a6a6e' };
   const powered = isDevicePowered(dev);
   const ports = physicalInterfaces(dev);
   const ip = primaryIpOf(dev);
@@ -1107,14 +1107,14 @@ function renderNetGearFrontSvg(dev, linkIndex, runtimeState, selection, armedPor
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 34" aria-label="${esc(dev.name)} (${esc(badge.label)})">
-      <rect x="0" y="0.8" width="640" height="32.4" rx="2.8" fill="#2c2824" stroke="#161412" stroke-width="1.4"/>
+      <rect x="0" y="0.8" width="640" height="32.4" rx="2.8" fill="#29292e" stroke="#14141a" stroke-width="1.4"/>
       <rect x="15" y="1.3" width="610" height="1.5" fill="#ffffff" opacity="0.07"/>
-      <rect x="0" y="0.8" width="15" height="32.4" rx="2" fill="#3e3934"/>
-      <rect x="625" y="0.8" width="15" height="32.4" rx="2" fill="#3e3934"/>
-      <circle cx="7.5" cy="8.5" r="2" fill="#161412" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="7.5" cy="25.5" r="2" fill="#161412" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="632.5" cy="8.5" r="2" fill="#161412" stroke="#7c7369" stroke-width="0.9"/>
-      <circle cx="632.5" cy="25.5" r="2" fill="#161412" stroke="#7c7369" stroke-width="0.9"/>
+      <rect x="0" y="0.8" width="15" height="32.4" rx="2" fill="#3a3a3f"/>
+      <rect x="625" y="0.8" width="15" height="32.4" rx="2" fill="#3a3a3f"/>
+      <circle cx="7.5" cy="8.5" r="2" fill="#14141a" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="7.5" cy="25.5" r="2" fill="#14141a" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="632.5" cy="8.5" r="2" fill="#14141a" stroke="#747478" stroke-width="0.9"/>
+      <circle cx="632.5" cy="25.5" r="2" fill="#14141a" stroke="#747478" stroke-width="0.9"/>
 
       <rect x="17" y="2.5" width="3.8" height="29" rx="1.2" fill="${esc(badge.accent)}"/>
       <rect x="25" y="4" width="34" height="11" rx="2.4" fill="${esc(badge.accent)}"/>
@@ -1125,20 +1125,20 @@ function renderNetGearFrontSvg(dev, linkIndex, runtimeState, selection, armedPor
           ? `<rect x="74" y="4" width="26" height="11" rx="2.2" fill="#b23b31"/>
              <text x="87" y="11.8" text-anchor="middle" font-size="6" font-weight="800" fill="#fff">AUS</text>`
           : isRoot
-            ? `<rect x="74" y="4" width="31" height="11" rx="2.2" fill="#f5cb5c" stroke="#1d1b18" stroke-width="0.8"/>
-               <text x="89.5" y="11.8" text-anchor="middle" font-size="6.2" font-weight="800" fill="#1d1b18">ROOT</text>`
+            ? `<rect x="74" y="4" width="31" height="11" rx="2.2" fill="#f5cb5c" stroke="#1b1b20" stroke-width="0.8"/>
+               <text x="89.5" y="11.8" text-anchor="middle" font-size="6.2" font-weight="800" fill="#1b1b20">ROOT</text>`
             : ''
       }
-      <text x="25" y="23.5" font-size="9.2" font-weight="800" fill="#f9f2e8">${esc(nameClip)}</text>
-      <text x="25" y="31" font-size="6.6" font-weight="600" fill="#bfb6a8">${esc(ipClip || badge.label)}</text>
-      <line x1="176" y1="4" x2="176" y2="30" stroke="#443e38" stroke-width="1"/>
+      <text x="25" y="23.5" font-size="9.2" font-weight="800" fill="#f3f3f4">${esc(nameClip)}</text>
+      <text x="25" y="31" font-size="6.6" font-weight="600" fill="#b7b7b9">${esc(ipClip || badge.label)}</text>
+      <line x1="176" y1="4" x2="176" y2="30" stroke="#3f3f44" stroke-width="1"/>
       ${portSvgs}
     </svg>
   `;
 }
 
 function renderNetGearRearSvg(dev, linkIndex) {
-  const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6f6961' };
+  const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6a6a6e' };
   const powered = isDevicePowered(dev);
   const ports = physicalInterfaces(dev);
   const activeCount = ports.filter((iface) => {
@@ -1149,9 +1149,9 @@ function renderNetGearRearSvg(dev, linkIndex) {
 
   return `
     <svg class="sim-rack-unit-svg" viewBox="0 0 640 34" aria-label="${esc(dev.name)} Rückseite Strom & Abluft">
-      <rect x="0" y="0.8" width="640" height="32.4" rx="2.8" fill="#23201d" stroke="#141210" stroke-width="1.4"/>
-      <rect x="0" y="0.8" width="15" height="32.4" rx="2" fill="#3a3530"/>
-      <rect x="625" y="0.8" width="15" height="32.4" rx="2" fill="#3a3530"/>
+      <rect x="0" y="0.8" width="640" height="32.4" rx="2.8" fill="#202025" stroke="#121218" stroke-width="1.4"/>
+      <rect x="0" y="0.8" width="15" height="32.4" rx="2" fill="#36363b"/>
+      <rect x="625" y="0.8" width="15" height="32.4" rx="2" fill="#36363b"/>
 
       <!-- IEC C14 Kaltgeräte-Eingang -->
       <g class="sim-rack-psu" transform="translate(22, 5)"
@@ -1159,36 +1159,36 @@ function renderNetGearRearSvg(dev, linkIndex) {
          data-psu-anchor="${esc(dev.id)}::a"
          role="button" tabindex="0">
         <title>IEC C14 Netzeingang (${esc(dev.name)}) · Klick schaltet Gerät ${powered ? 'aus' : 'ein'}</title>
-        <rect x="0" y="0" width="96" height="24" rx="2.5" fill="#171513" stroke="#5f5850" stroke-width="1.1"/>
-        <rect x="5" y="5" width="22" height="14" rx="1.5" fill="#0c0b0a" stroke="#7d756b" stroke-width="0.9"/>
+        <rect x="0" y="0" width="96" height="24" rx="2.5" fill="#15151b" stroke="#59595d" stroke-width="1.1"/>
+        <rect x="5" y="5" width="22" height="14" rx="1.5" fill="#0c0b0a" stroke="#76767a" stroke-width="0.9"/>
         <rect x="9" y="9" width="2.2" height="5" fill="#c9a554"/>
         <rect x="14.5" y="7" width="2.2" height="5" fill="#c9a554"/>
         <rect x="20" y="9" width="2.2" height="5" fill="#c9a554"/>
         <circle cx="36" cy="12" r="2.5" fill="${powered ? '#58d68d' : '#e5534b'}"/>
-        <text x="44" y="10.8" font-size="6.5" font-weight="800" fill="#f4ebe0">IEC C14</text>
-        <text x="44" y="19" font-size="5.6" font-weight="700" fill="#a89f93">${powered ? '230 V EIN' : 'STROMLOS'}</text>
+        <text x="44" y="10.8" font-size="6.5" font-weight="800" fill="#ececed">IEC C14</text>
+        <text x="44" y="19" font-size="5.6" font-weight="700" fill="#a0a0a3">${powered ? '230 V EIN' : 'STROMLOS'}</text>
       </g>
 
       <!-- Abluft-Lüftergitter -->
       <g transform="translate(132, 4)" opacity="${powered ? '0.9' : '0.35'}">
-        <rect x="0" y="0" width="26" height="26" rx="3" fill="#161412" stroke="#4d463f" stroke-width="1"/>
-        <circle cx="13" cy="13" r="9.5" fill="none" stroke="#5c544c" stroke-width="0.9"/>
-        <circle cx="13" cy="13" r="4.5" fill="none" stroke="#5c544c" stroke-width="0.8"/>
-        <circle cx="13" cy="13" r="1.8" fill="#70685f"/>
+        <rect x="0" y="0" width="26" height="26" rx="3" fill="#14141a" stroke="#47474c" stroke-width="1"/>
+        <circle cx="13" cy="13" r="9.5" fill="none" stroke="#555559" stroke-width="0.9"/>
+        <circle cx="13" cy="13" r="4.5" fill="none" stroke="#555559" stroke-width="0.8"/>
+        <circle cx="13" cy="13" r="1.8" fill="#69696d"/>
       </g>
       <g transform="translate(164, 4)" opacity="${powered ? '0.9' : '0.35'}">
-        <rect x="0" y="0" width="26" height="26" rx="3" fill="#161412" stroke="#4d463f" stroke-width="1"/>
-        <circle cx="13" cy="13" r="9.5" fill="none" stroke="#5c544c" stroke-width="0.9"/>
-        <circle cx="13" cy="13" r="4.5" fill="none" stroke="#5c544c" stroke-width="0.8"/>
-        <circle cx="13" cy="13" r="1.8" fill="#70685f"/>
+        <rect x="0" y="0" width="26" height="26" rx="3" fill="#14141a" stroke="#47474c" stroke-width="1"/>
+        <circle cx="13" cy="13" r="9.5" fill="none" stroke="#555559" stroke-width="0.9"/>
+        <circle cx="13" cy="13" r="4.5" fill="none" stroke="#555559" stroke-width="0.8"/>
+        <circle cx="13" cy="13" r="1.8" fill="#69696d"/>
       </g>
-      <text x="200" y="15" font-size="6.4" font-weight="700" fill="#9a9186">← ABLUFT (WARMGANG)</text>
-      <text x="200" y="24" font-size="6" font-weight="600" fill="#7f776d">Netzteil → PDU A</text>
+      <text x="200" y="15" font-size="6.4" font-weight="700" fill="#929295">← ABLUFT (WARMGANG)</text>
+      <text x="200" y="24" font-size="6" font-weight="600" fill="#78787c">Netzteil → PDU A</text>
 
-      <line x1="312" y1="4" x2="312" y2="30" stroke="#443e38" stroke-width="1"/>
+      <line x1="312" y1="4" x2="312" y2="30" stroke="#3f3f44" stroke-width="1"/>
       <rect x="322" y="10" width="32" height="13" rx="2.4" fill="${esc(badge.accent)}"/>
       <text x="338" y="19" text-anchor="middle" font-size="6.5" font-weight="800" fill="#fff">${esc(badge.code)}</text>
-      <text x="362" y="15.5" font-size="9" font-weight="800" fill="#f9f2e8">${esc(nameClip)}</text>
+      <text x="362" y="15.5" font-size="9" font-weight="800" fill="#f3f3f4">${esc(nameClip)}</text>
       <text x="362" y="25.5" font-size="6.8" font-weight="600" fill="#9fb6cc">Front-Ports: ${activeCount}/${ports.length} aktiv (Vorderseite)</text>
     </svg>
   `;
@@ -1395,7 +1395,7 @@ export function createRackView(
       dot.setAttribute('cy', String(pt.y));
       dot.setAttribute('r', String(pt.r || 3.2));
       dot.setAttribute('fill', stroke);
-      dot.setAttribute('stroke', '#1d1b18');
+      dot.setAttribute('stroke', '#1b1b20');
       dot.setAttribute('stroke-width', '1');
       g.appendChild(dot);
     }
@@ -1407,7 +1407,7 @@ export function createRackView(
       const circle = document.createElementNS(SVG_NS, 'circle');
       circle.setAttribute('r', '7.5');
       circle.setAttribute('fill', '#c0392b');
-      circle.setAttribute('stroke', '#1d1b18');
+      circle.setAttribute('stroke', '#1b1b20');
       circle.setAttribute('stroke-width', '1.2');
       const txt = document.createElementNS(SVG_NS, 'text');
       txt.setAttribute('text-anchor', 'middle');
@@ -1694,7 +1694,7 @@ export function createRackView(
         createCableGroup(svgEl, d, {
           linkId: '',
           clsList: cls,
-          stroke: !powered ? '#9b3a32' : rail === 'b' ? '#c0392b' : '#4a453f',
+          stroke: !powered ? '#9b3a32' : rail === 'b' ? '#c0392b' : '#46464b',
           strokeWidth: 2.6,
           dash: powered ? '' : '4 4',
           tip: `Kaltgerätekabel IEC C13 (${dev?.name || devId} · ${rail === 'b' ? 'PSU 2 → PDU B' : 'PSU 1 → PDU A'})${powered ? '' : ' · Stromlos'}`,
@@ -1924,7 +1924,7 @@ export function createRackView(
     const deskHtml = layout.deskDevices.length
       ? layout.deskDevices
           .map((dev) => {
-            const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6f6961' };
+            const badge = DEVICE_BADGE[dev.type] || { code: 'DEV', label: dev.type, accent: '#6a6a6e' };
             const isSel = Boolean(selection?.kind === 'device' && selection.id === dev.id);
             const ip = primaryIpOf(dev);
             const consoleTarget = dev.type === 'pc' ? findConsoleTargetForDesk(dev, linkIndex) : null;
@@ -2024,7 +2024,7 @@ export function createRackView(
             <span class="sim-rack-leg-item"><i class="sim-rack-leg-line dashed" style="border-color:#6daed9"></i>Konsole</span>
             ${
               isRear
-                ? `<span class="sim-rack-leg-item"><i class="sim-rack-leg-line" style="border-color:#4a453f"></i>PDU A</span>
+                ? `<span class="sim-rack-leg-item"><i class="sim-rack-leg-line" style="border-color:#46464b"></i>PDU A</span>
                    <span class="sim-rack-leg-item"><i class="sim-rack-leg-line" style="border-color:#c0392b"></i>PDU B</span>`
                 : `<span class="sim-rack-leg-item"><i class="sim-rack-leg-line dashed" style="border-color:#7a8a9c"></i>Verlegekabel</span>`
             }

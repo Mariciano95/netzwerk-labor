@@ -203,7 +203,7 @@ const VLAN_PALETTE = [
 ];
 
 const VLAN_FIXED = {
-  1: { bg: '#f3e9dc', fg: '#615b53', stroke: '#9f9486' },
+  1: { bg: '#eaeaeb', fg: '#5c5c60', stroke: '#959598' },
   10: VLAN_PALETTE[0],
   20: VLAN_PALETTE[1],
   30: VLAN_PALETTE[2],
@@ -258,9 +258,9 @@ function findLagForIface(lagList, iface, ifaceId) {
  * Liefert das Inkworks-SVG-Markup (ViewBox -24 -24 48 48) für jeden der 9 Gerätetypen.
  */
 export function deviceIconInner(type) {
-  const fill = '#f8f2e9';
-  const ink = '#46413b';
-  const tint = DEVICE_META[type]?.tint || '#f3e9dc';
+  const fill = '#f3f3f4';
+  const ink = '#424247';
+  const tint = DEVICE_META[type]?.tint || '#eaeaeb';
 
   switch (type) {
     case 'pc':
@@ -497,10 +497,10 @@ export function createCanvas(container, callbacks = {}) {
   el('path', {
     d: 'M 24 0 L 0 0 0 24',
     fill: 'none',
-    stroke: '#dfd5c6',
+    stroke: '#d6d6d8',
     'stroke-width': '0.8',
   }, pat);
-  el('circle', { cx: '0', cy: '0', r: '1.1', fill: '#cbbda9' }, pat);
+  el('circle', { cx: '0', cy: '0', r: '1.1', fill: '#bfbfc1' }, pat);
 
   // Hintergrund-Rechteck im Weltkoordinatensystem für sanftes Mitbewegen des Rasters
   const viewport = el('g', { class: 'sim-viewport' }, svg);

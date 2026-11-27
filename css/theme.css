@@ -1,0 +1,127 @@
+/* =========================================================================
+   Netzwerk Labor · Theme
+   Neutrales Design im Stil von shadcn/ui (MIT): Zink-Grautöne, eine
+   schwarze Akzentfarbe, weiche Schatten, Geist als Schrift, Lucide-Icons.
+   Wird nach labor.css und sim.css geladen und überschreibt deren Optik.
+   ========================================================================= */
+:root {
+  --paper: #fafafa; --sheet: #ffffff; --card: #ffffff; --card-2: #f4f4f5;
+  --line: #e4e4e7; --line-soft: #f4f4f5; --line-strong: #d4d4d8; --edge: #e4e4e7;
+  --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --muted-2: #71717a;
+  --primary: #18181b; --primary-fg: #fafafa; --ring: #a1a1aa;
+  --green: #dcfce7; --green-2: #bbf7d0; --green-3: #16a34a; --green-tile: #f0fdf4;
+  --violet: #ede9fe; --orange: #ffedd5; --yellow: #fef3c7; --blue: #dbeafe; --rose: #ffe4e6;
+  --rust: #18181b; --red: #dc2626;
+  --pop: 0 1px 2px 0 rgb(0 0 0 / .05);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / .06), 0 1px 2px -1px rgb(0 0 0 / .06);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / .08), 0 4px 6px -4px rgb(0 0 0 / .06);
+  --r: 12px;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+body { font: 14px/1.55 var(--font); letter-spacing: -.003em; font-feature-settings: "ss01", "cv11"; }
+h1, h2, h3 { letter-spacing: -.025em; }
+h1 { font-weight: 650; }
+::selection { background: #e4e4e7; }
+
+/* Icons */
+.i { display: inline-block; flex: none; vertical-align: -.18em; }
+.i.faint { opacity: .35; }
+.i.ext { opacity: .55; margin-left: 2px; }
+
+/* Fokus wie shadcn: dezenter Ring */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Kopfzeile */
+.top { height: 56px; background: rgb(255 255 255 / .85); backdrop-filter: saturate(180%) blur(8px); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 650; font-size: 15.5px; letter-spacing: -.02em; gap: 9px; }
+.brand svg { width: 28px; height: 28px; }
+.brand em { font-style: normal; color: var(--muted-2); font-weight: 500; }
+.exam { border-left-color: var(--line); color: var(--muted-2); }
+.exam b { font-weight: 600; }
+
+/* Icon-Buttons und Buttons (Variante outline / default) */
+.iconbtn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--sheet); box-shadow: var(--pop); transition: background .15s, border-color .15s; }
+.iconbtn:hover { transform: none; box-shadow: var(--pop); background: var(--card-2); }
+.iconbtn:active { transform: none; box-shadow: none; background: #e4e4e7; }
+.btn { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); font-weight: 500; box-shadow: var(--pop); transition: background .15s, border-color .15s, color .15s; }
+.btn:hover:not(:disabled) { transform: none; box-shadow: var(--pop); background: var(--card-2); }
+.btn:active:not(:disabled) { transform: none; background: #e4e4e7; }
+.btn small { color: var(--muted-2); font-weight: 500; }
+.btn.go { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.btn.go:hover:not(:disabled) { background: #27272a; }
+.btn.go small { color: #a1a1aa; }
+
+/* Suche (Input) */
+.search { border: 1px solid var(--line); border-radius: 8px; height: 36px; background: var(--sheet); box-shadow: var(--pop); color: var(--muted-2); }
+.search:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; border-color: var(--line-strong); }
+.search kbd { color: var(--muted-2); }
+kbd { background: var(--card-2); border: 1px solid var(--line); border-bottom-width: 1px; border-radius: 5px; color: var(--muted); }
+code { background: var(--card-2); border-color: transparent; border-radius: 5px; }
+pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px; }
+
+/* Karten */
+.card { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.lesson, #stepPanel { border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 14px; }
+.hero { border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 16px; background: var(--sheet); }
+.hero .kick { color: var(--muted-2); font-weight: 600; }
+.hero h1 { font-weight: 700; }
+.hero h1 mark { background: none; color: var(--muted-2); }
+.hero-stat .ring circle + circle { stroke: var(--primary); }
+
+/* Badges */
+.chip { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; box-shadow: none; color: var(--ink-2); }
+.chip.y, .chip.g, .chip.v, .chip.o { background: var(--card-2); border-color: transparent; }
+.lede { color: var(--muted-2); }
+
+/* 3D-Bühne */
+.stagewrap { border: 1px solid var(--line); border-radius: 10px; background: radial-gradient(120% 90% at 50% 40%, #ffffff 0%, #fafafa 55%, #f4f4f5 100%); }
+.metric { background: rgb(255 255 255 / .92); border: 1px solid var(--line); border-radius: 8px; }
+.metric .k { color: var(--muted-2); font-weight: 500; }
+.metric .v { font-weight: 650; }
+.metric.flash { border-color: #86efac; background: #f0fdf4; box-shadow: inset 3px 0 0 var(--green-3); }
+.tag.name { border-radius: 8px; font-weight: 600; box-shadow: var(--pop); }
+.tag.name .ip { font-family: var(--mono); font-weight: 500; background: var(--card-2); border-top-color: var(--line); border-radius: 0 0 7px 7px; }
+.tag.term { font-family: var(--mono); background: #09090b; border: 1px solid #27272a; }
+.tag.term .th { background: #18181b; color: #a1a1aa; }
+.tag.term .th::before { color: #52525b; }
+
+/* Tipp (Alert) */
+.tip { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.tip .ic { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
+.tip small { color: var(--muted-2); font-weight: 600; }
+
+/* Abfrage (Optionen) */
+.opt { border: 1px solid var(--line); border-radius: 8px; font-weight: 500; transition: background .15s, border-color .15s; }
+.opt:hover:not(:disabled) { border-color: var(--line-strong); background: var(--card-2); }
+.opt.right { background: #f0fdf4; border-color: #86efac; }
+.opt.wrong { background: #fef2f2; border-color: #fca5a5; }
+
+/* Schublade (Sidebar) */
+.drawer { background: var(--sheet); border-right: 1px solid var(--line); }
+.drawer.open { box-shadow: var(--shadow-lg); }
+.tab { border: 1px solid transparent; border-radius: 8px; font-weight: 500; color: var(--muted); }
+.tab:hover { background: var(--card-2); color: var(--ink); }
+.tab.on { background: var(--card-2); border-color: transparent; box-shadow: none; color: var(--ink); font-weight: 600; }
+.tree-h { font-weight: 650; }
+.tree-h span { display: inline-flex; align-items: center; gap: 7px; }
+.les { border-radius: 6px; color: var(--ink-2); }
+.les .st { display: inline-grid; place-items: center; color: var(--muted-2); }
+.les.cur { background: var(--card-2); border: 1px solid transparent; box-shadow: none; font-weight: 600; color: var(--ink); }
+.les.done .st { color: var(--green-3); }
+.les .live { border: 1px solid var(--line); background: var(--card-2); font-weight: 500; color: var(--muted); }
+
+/* Kursübersicht */
+.lchip { border: 1px solid var(--line); border-radius: 6px; font-weight: 500; }
+.lchip.live { border: 1px solid var(--line); background: var(--sheet); }
+.lchip.live:hover { background: var(--card-2); }
+.lchip.done { background: #f0fdf4; border-color: #bbf7d0; }
+
+/* Autor */
+.author { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Zeitleiste (Stepper) */
+.dot b { border-color: var(--line-strong); font-weight: 600; }
+.dot.past b { background: var(--card-2); }
+.dot.cur b { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); box-shadow: 0 0 0 4px rgb(24 24 27 / .08); }
+.dot.quiz b { background: var(--sheet); border-style: dashed; }

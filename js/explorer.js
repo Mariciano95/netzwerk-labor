@@ -5,6 +5,7 @@
 import { Stage } from './scene.js';
 import { PROTOCOLS, PCATS, TRIES, META, buildProtocol } from './protocols.js';
 import { packetBytes, hex2 } from './bytes.js';
+import { icon } from './icons.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -388,12 +389,12 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
     const dev = Object.fromEntries(p.scene.devices.map((d) => [d.id, d]));
     const boxW = Math.min(colW - 12, 140), subMax = Math.max(10, Math.floor((boxW - 10) / 5.8));
     let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sequenzdiagramm">
-      <defs>${Object.entries(KC).map(([k, c]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="${c}" stroke="#1d1b18" stroke-width="1"/></marker>`).join('')}</defs>`;
+      <defs>${Object.entries(KC).map(([k, c]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="${c}" stroke="#1b1b20" stroke-width="1"/></marker>`).join('')}</defs>`;
     actors.forEach((id) => {
       const x = X(id), d = dev[id], sub = d.sub || '';
-      svg += `<line x1="${x}" y1="${top - 8}" x2="${x}" y2="${H - 8}" stroke="#c6bbac" stroke-dasharray="4 4"/>
-        <g transform="translate(${x},22)">${sub ? `<title>${esc(d.label)} · ${esc(sub)}</title>` : ''}<rect x="-${boxW / 2}" y="-16" width="${boxW}" height="34" rx="8" fill="#f9f2e8" stroke="#46413b" stroke-width="1.5"/>
-        <text y="-2" text-anchor="middle" font-weight="700" font-size="11.5">${esc(d.label)}</text><text y="11" text-anchor="middle" font-size="9.5" fill="#615b53">${esc(trim(sub, subMax))}</text></g>`;
+      svg += `<line x1="${x}" y1="${top - 8}" x2="${x}" y2="${H - 8}" stroke="#bcbcbe" stroke-dasharray="4 4"/>
+        <g transform="translate(${x},22)">${sub ? `<title>${esc(d.label)} · ${esc(sub)}</title>` : ''}<rect x="-${boxW / 2}" y="-16" width="${boxW}" height="34" rx="8" fill="#f3f3f4" stroke="#424247" stroke-width="1.5"/>
+        <text y="-2" text-anchor="middle" font-weight="700" font-size="11.5">${esc(d.label)}</text><text y="11" text-anchor="middle" font-size="9.5" fill="#5c5c60">${esc(trim(sub, subMax))}</text></g>`;
     });
     p.packets.forEach((k, i) => {
       const y = top + i * row + 26, cur = i === st.i, kind = k.kind || 'data', col = KC[kind];
@@ -405,7 +406,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
       }
       const xs = [k.from, ...[k.to].flat()].filter((t) => actors.includes(t)).map(X);
       const minX = Math.min(...xs), maxX = Math.max(...xs), mid = (minX + maxX) / 2;
-      svg += `<text x="${mid}" y="${y - 7}" text-anchor="middle" font-size="10.5" font-weight="${cur ? 700 : 500}" fill="#1d1b18">${k.no}. ${esc(k.proto)} · ${esc(trim(k.info, Math.max(18, (maxX - minX) / 6.6)))}</text></g>`;
+      svg += `<text x="${mid}" y="${y - 7}" text-anchor="middle" font-size="10.5" font-weight="${cur ? 700 : 500}" fill="#1b1b20">${k.no}. ${esc(k.proto)} · ${esc(trim(k.info, Math.max(18, (maxX - minX) / 6.6)))}</text></g>`;
     });
     box.innerHTML = svg + '</svg>';
     keepInBox(box, box.querySelector('.sq.cur'), 8);
@@ -515,7 +516,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
       <table class="t pe-cmds">${p.cmds.map(([os, c, w]) => `<tr><td>${esc(os)}</td><td><code>${esc(c)}</code>${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('')}</table>
       <div class="ph" style="margin-top:14px">PRÜFUNGSFALLEN</div>
       <ul class="pe-traps">${p.traps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      ${l ? `<a class="btn" style="margin-top:12px;display:inline-flex" href="${lessonHref(p.lesson)}">▣ Lektion: ${esc(l)} →</a>` : ''}`;
+      ${l ? `<a class="btn" style="margin-top:12px;display:inline-flex" href="${lessonHref(p.lesson)}">${icon('learn', 15)} Lektion: ${esc(l)} →</a>` : ''}`;
   }
 
   /* ---------- Protokoll laden ---------- */
@@ -575,7 +576,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
         const list = PROTOCOLS.filter((p) => p.cat === c && match(p));
         return list.length ? `<h3 class="pe-cat">${esc(c)}</h3><div class="pe-grid">${list.map((p) => `
           <a class="card pe-card" href="#/p/${p.id}"><div class="pe-card-h"><b>${esc(p.name)}</b><span>${p.exam.map((e) => `<i class="chip ${EXAMS[e]}">${e}</i>`).join('')}</span></div>
-          <small>${esc(p.full)}</small>${why[p.id] ? `<span class="pe-why">✓ ${esc(why[p.id])}</span>` : ''}<p>${esc(p.desc.split('. ')[0])}.</p>
+          <small>${esc(p.full)}</small>${why[p.id] ? `<span class="pe-why">${icon('check', 12)} ${esc(why[p.id])}</span>` : ''}<p>${esc(p.desc.split('. ')[0])}.</p>
           <div class="pe-card-f"><span>${esc((([k, v]) => `${k}: ${v}`)(p.facts.find(([k]) => /Port/.test(k)) || p.facts[0]))}</span><span>${p.packets.length} Pakete →</span></div></a>`).join('')}</div>` : '';
       }).join('') || '<p class="lede">Nichts gefunden.</p>';
       if (syncHash) {

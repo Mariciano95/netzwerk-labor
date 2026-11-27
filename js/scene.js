@@ -8,11 +8,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const INK = new THREE.Color('#1d1b18');
+const INK = new THREE.Color('#1b1b20');
 export const C = {
-  plate: '#f1e6d8', plateHi: '#d9eac3', body: '#f8f2e9', dark: '#5b544b', mid: '#a69d91',
-  screen: '#e3d9f3', cable: '#8b847a', rust: '#d0683a', green: '#7fc278', violet: '#9b86d6',
-  blue: '#5b9bd5', yellow: '#e8a33a', off: '#d9cfc1',
+  plate: '#e7e7e8', plateHi: '#d9eac3', body: '#f3f3f4', dark: '#555559', mid: '#9e9ea1',
+  screen: '#e3d9f3', cable: '#858588', rust: '#d0683a', green: '#7fc278', violet: '#9b86d6',
+  blue: '#5b9bd5', yellow: '#e8a33a', off: '#d0d0d2',
 };
 export const LAYER = {
   data: { c: '#f6b98a', name: 'Daten', en: 'data' },
@@ -137,8 +137,8 @@ export class Stage {
     this._mTop = 0;
     this._mHeight = 0;
 
-    this.scene.add(new THREE.HemisphereLight(0xfffaf2, 0xa8977c, 1.25));
-    const sun = new THREE.DirectionalLight(0xfff1dd, 2.3);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9aa2, 1.25));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.3);
     sun.position.set(-4, 9, 6);
     this.scene.add(sun);
 
@@ -773,7 +773,7 @@ export class Stage {
       if (d.kind === 'pc') {
         const base = this.part(new THREE.BoxGeometry(1.15, 0.07, 0.78), body);
         base.position.set(0, 0.34, 0.08); g.add(base);
-        const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.38).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e2d8ca' }));
+        const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.38).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9d9db' }));
         keys.position.set(0, 0.378, 0.04); g.add(keys);
         const hinge = new THREE.Group(); hinge.position.set(0, 0.37, -0.31); hinge.rotation.x = -0.22; g.add(hinge);
         const lid = this.part(new THREE.BoxGeometry(1.15, 0.8, 0.06), dark); lid.position.set(0, 0.4, 0); hinge.add(lid);
@@ -867,7 +867,7 @@ export class Stage {
       const [a, b, o = {}] = L;
       const A = this.dev[a].g.position, B = this.dev[b].g.position;
       const curve = new THREE.LineCurve3(new THREE.Vector3(A.x, 0.07, A.z), new THREE.Vector3(B.x, 0.07, B.z));
-      const KIND = { utp: ['#7d93ad', 0.05], fiber: ['#e8a33a', 0.045], trunk: ['#4a4540', 0.075], console: ['#7fb3d5', 0.035] };
+      const KIND = { utp: ['#7d93ad', 0.05], fiber: ['#e8a33a', 0.045], trunk: ['#46464b', 0.075], console: ['#7fb3d5', 0.035] };
       const [base, rad] = KIND[o.kind] || [C.cable, 0.045];
       const link = { a, b, heat: 0, base, level: 1 };
       const mat = this.waveToon(base, link, A, B);
@@ -980,7 +980,7 @@ export class Stage {
         const g = new THREE.Group();
         const x0 = -8 + L.start * E.unit, len = Math.max(0.05, size * E.unit - (n > 1 ? 0.07 : 0));
         const hi = s.hi === k;
-        const col = L.free ? '#ebe4da' : hi ? '#a6d38b' : (n === 1 ? '#e8dfd2' : pal[k % 4]);
+        const col = L.free ? '#e5e5e7' : hi ? '#a6d38b' : (n === 1 ? '#e0e0e2' : pal[k % 4]);
         const blk = this.part(new THREE.BoxGeometry(len, 0.55, 1.7).translate(len / 2, 0.275, 0), this.toon(col));
         g.add(blk);
         if (s.ends) {
@@ -1519,7 +1519,7 @@ export class Stage {
         l.mesh.visible = alpha > 0;
         this.fadeObject(l.mesh, alpha);
         const st = l.state;
-        const col = st === 'hot' ? C.rust : st === 'root' ? C.green : st === 'blocked' ? (l.hasRoles ? '#bdb2a3' : '#e5534b') : st === 'down' || st === 'errdis' ? '#cfc6b8' : st === 'trunk' ? C.violet : l.base;
+        const col = st === 'hot' ? C.rust : st === 'root' ? C.green : st === 'blocked' ? (l.hasRoles ? '#b3b3b5' : '#e5534b') : st === 'down' || st === 'errdis' ? '#c7c7c9' : st === 'trunk' ? C.violet : l.base;
         l.color.lerp(this._col.set(col), k);
         // Grundfarbe wärmt nur leicht an; die eigentliche Front macht die Welle im Shader
         l.mat.color.copy(l.color).lerp(COL_RUST, l.heat * 0.28);
