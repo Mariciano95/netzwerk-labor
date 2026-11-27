@@ -33,13 +33,6 @@ Hinweise für die Administration:
 - Externe Links (kostenlose Lernvideos auf YouTube, Wikibooks, Coddy) öffnen sich erst nach einem Klick in einem neuen Tab.
 - Impressum und Datenschutzerklärung richten sich nach dem Webauftritt der Schule.
 
-## Lizenzen
-
-- Inhalte und Code: Lernprojekt eines Auszubildenden, kostenlos zur Nutzung im Unterricht.
-- three.js: MIT-Lizenz, siehe `vendor/three/LICENSE`.
-- Schrift JetBrains Mono: SIL Open Font License 1.1, siehe `fonts/OFL.txt`.
-- Unabhängiges Lernprojekt, nicht verbunden mit Herstellern, Zertifizierungsanbietern oder Prüfungsstellen. Beispieladressen stammen meist aus Dokumentationsbereichen (RFC 5737, RFC 3849) oder privaten Netzen.
-
 ## Simulator-Engine (Quellcode)
 
 Der Ordner `sim-engine/` enthält den TypeScript-Quellcode der Simulations-Engine. Die fertig übersetzten Dateien liegen bereits in `js/sim/engine/`, für den Betrieb der Webseite ist also kein Build nötig.
@@ -50,3 +43,10 @@ npm ci
 npm test        # Tests gegen js/sim/engine
 npm run build   # TypeScript nach js/sim/engine übersetzen
 ```
+
+## Lizenzen
+
+- Inhalte und Code: Lernprojekt eines Auszubildenden, kostenlos zur Nutzung im Unterricht.
+- three.js: MIT-Lizenz, siehe `vendor/three/LICENSE`.
+- Schrift JetBrains Mono: SIL Open Font License 1.1, siehe `fonts/OFL.txt`.
+- Unabhängiges Lernprojekt, nicht verbunden mit Herstellern, Zertifizierungsanbietern oder Prüfungsstellen. Beispieladressen stammen meist aus Dokumentationsbereichen (RFC 5737, RFC 3849) oder privaten Netzen.
