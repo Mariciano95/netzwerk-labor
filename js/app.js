@@ -7,6 +7,9 @@ import { PROTOCOLS, META, TRIES } from './protocols.js';
 import { createExplorer } from './explorer.js';
 import { createSimulator } from './sim/index.js';
 import { icon } from './icons.js';
+import { PATH, pathKey } from './path.js';
+import { createLadezeit } from './ladezeit.js';
+const lz = createLadezeit({ icon });
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -283,10 +286,12 @@ $('#root').innerHTML = `
 <aside class="drawer" id="drawer">
   <div class="tabs">
     <button class="tab" data-go="#/">${icon('learn', 16)} Lernen</button>
+    <button class="tab" data-go="#/pfad">${icon('path', 16)} Lernpfad</button>
     <button class="tab" data-go="#/ueben">${icon('practice', 16)} Üben</button>
     <button class="tab" data-go="#/spick">${icon('sheet', 16)} Spickzettel</button>
     <button class="tab" data-go="#/glossar">${icon('glossary', 16)} Glossar</button>
     <button class="tab" data-go="#/p">${icon('protocol', 16)} Protokolle</button>
+    <button class="tab" data-go="#/ladezeit">${icon('timer', 16)} Ladezeit-Labor</button>
     <button class="tab" data-go="#/sim">${icon('sim', 16)} Simulator</button>
   </div>
   <button class="iconbtn" id="drawerClose" aria-label="Menü schließen" style="position:absolute;right:12px;top:14px;width:28px;height:28px">${icon('x', 14)}</button>
@@ -308,7 +313,8 @@ $('#root').innerHTML = `
         <div class="ctrls" style="position:static;flex-wrap:wrap"><span class="hint">Ziehen = drehen · Scrollen = zoomen</span>
           <button class="iconbtn" id="camBtn" title="Kamera zurücksetzen (0)" aria-label="Kamera zurücksetzen">${ICON.cam}</button>
           <button class="iconbtn" id="replayBtn" title="Wiederholen (R)" aria-label="Wiederholen">${ICON.replay}</button>
-          <button class="iconbtn" id="pauseBtn" title="Pause (Leertaste)" aria-label="Pause">${ICON.pause}</button></div>
+          <button class="iconbtn" id="pauseBtn" title="Pause (Leertaste)" aria-label="Pause">${ICON.pause}</button>
+          <button class="btn sm auto-btn" id="autoBtn" type="button" aria-pressed="false" title="Schritte automatisch abspielen (A)">Auto</button></div>
       </div>
     </div>
     <div class="card timeline"><div class="tl-head"><span>IN DIESER LEKTION</span><span id="tlCount"></span></div><div class="dots" id="dots"></div></div>
@@ -387,6 +393,28 @@ $('#replayBtn').onclick = () => {
   setPauseIcon();
 };
 $('#pauseBtn').onclick = () => { stage?.togglePause(); setPauseIcon(); };
+/* Auto-Modus: weiter, wenn die Animation einmal durchgelaufen ist und der Text gelesen sein kann */
+const auto = { on: false, since: 0, read: 0, lastT: 0, looped: false, last: true, next: null };
+function setAuto(on) {
+  auto.on = on;
+  const b = $('#autoBtn');
+  b.setAttribute('aria-pressed', String(on));
+  b.classList.toggle('on', on);
+  b.textContent = on ? 'Auto an' : 'Auto';
+  if (on) { auto.since = performance.now(); auto.lastT = stage?.t ?? 0; auto.looped = false; if (stage?.paused) $('#pauseBtn').click(); }
+}
+$('#autoBtn').onclick = () => setAuto(!auto.on);
+setInterval(() => {
+  if (!auto.on || cur.view !== 'lesson' || !stage || stage.paused || document.hidden) return;
+  const t = stage.t;
+  if (t < auto.lastT - 0.05) auto.looped = true;
+  auto.lastT = t;
+  const animDone = !(Number.isFinite(stage.cycle) && stage.cycle > 0) || auto.looped;
+  if (!animDone || performance.now() - auto.since < auto.read) return;
+  if (auto.last) { setAuto(false); return; }
+  auto.since = performance.now() + 1e9;
+  auto.next?.();
+}, 250);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function setPauseIcon() {
   if (!stage) return;
@@ -560,6 +588,8 @@ function route() {
     normalize('#/spick');
     showPage('spick', renderSpick);
   } else if (view === 'glossar' && id === undefined) showPage('glossar', renderGlossar);
+  else if (view === 'pfad' && id === undefined) showPage('pfad', renderPfad);
+  else if (view === 'ladezeit' && id === undefined) showPage('ladezeit', () => lz.render($('#page')));
   else if (simCatalog) {
     cur.id = null;
     showPage('sim', () => sim.renderIndex($('#page')));
@@ -647,9 +677,9 @@ function showNotFound(view) {
   showPage('missing', () => { $('#page').innerHTML = `<h1>${title}</h1><p>Prüfe den Link oder öffne die Übersicht.</p>${link}`; });
 }
 function showPage(view, fn, lesson) {
-  pe.hide(); sim.hide(); cur.view = view; cur.lesson = lesson || cur.lesson;
+  pe.hide(); sim.hide(); lz.stop($('#page')); cur.view = view; cur.lesson = lesson || cur.lesson;
   if (stage) stage.active = false;
-  document.title = ({ start: 'Netzwerk Labor · Kursübersicht', ueben: 'Üben · Netzwerk Labor', spick: 'Spickzettel · Netzwerk Labor', glossar: 'Glossar · Netzwerk Labor', p: 'Protokolle · Netzwerk Labor', sim: 'Simulator · Netzwerk Labor', missing: 'Nicht gefunden · Netzwerk Labor' })[view] || `${lesson?.title || 'Netzwerk Labor'} · Netzwerk Labor`;
+  document.title = ({ start: 'Netzwerk Labor · Kursübersicht', ueben: 'Üben · Netzwerk Labor', spick: 'Spickzettel · Netzwerk Labor', pfad: 'Lernpfad · Netzwerk Labor', ladezeit: 'Ladezeit-Labor · Netzwerk Labor', glossar: 'Glossar · Netzwerk Labor', p: 'Protokolle · Netzwerk Labor', sim: 'Simulator · Netzwerk Labor', missing: 'Nicht gefunden · Netzwerk Labor' })[view] || `${lesson?.title || 'Netzwerk Labor'} · Netzwerk Labor`;
   $('#lessonView').hidden = true; $('#pageView').hidden = false;
   fn(); renderTree();
   $('#pageView .page').scrollTop = 0;
@@ -886,6 +916,9 @@ function renderStep(lesson, i, s, direction) {
     <div class="keys"><kbd>←</kbd><kbd>→</kbd> Schritt · <kbd>R</kbd> wiederholen · <kbd>Leertaste</kbd> Pause</div>`;
   $('#prev').onclick = () => go(i - 1);
   $('#next').onclick = () => go(i + 1);
+  auto.next = () => go(i + 1); auto.last = i + 1 >= n;
+  auto.read = Math.min(14000, 2500 + 220 * ([...panel.querySelectorAll('.step-copy')].at(-1)?.textContent || '').split(/\s+/).length);
+  auto.since = performance.now(); auto.looped = false; auto.lastT = 0;
   $('.bit-task', panel)?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-bit]');
     if (b) toggleBit(+b.dataset.bit);
@@ -995,6 +1028,7 @@ function renderStart() {
         <p class="lede">${LIVE.length} Lektionen mit 3D-Netzwerken zum Drehen, Anhalten und Wiederholen. Jede endet mit einer Abfrage. Fachbegriffe und Befehle auf Englisch, so wie in der Prüfung.</p>
         <div class="hero-cta">
           ${next ? `<a class="btn go" href="${lessonHash(next.id, savedStep)}"><span><small>${store.last ? 'Weiter lernen' : 'Loslegen'}</small>${next.title}</span>→</a>` : ''}
+          <a class="btn" href="#/pfad">${icon('path', 15)} Lernpfad</a>
           <a class="btn" href="#/ueben/faellig">Heute fällig: ${dueItems().length}</a>
           <a class="btn${next ? '' : ' go'}" href="#/ueben">${icon('practice', 15)} Üben</a>
           <a class="btn" href="#/p">${icon('protocol', 15)} Protokoll-Explorer</a>
@@ -1413,6 +1447,52 @@ interface fa0/1
 }
 
 /* ---------------- Glossar ---------------- */
+/* ---------------- Lernpfad ---------------- */
+function pathProgress(st) {
+  const done = st.check.filter((_, i) => store.goals[pathKey(st.n, i)]).length;
+  return { done, total: st.check.length };
+}
+function renderPfad() {
+  const all = PATH.reduce((a, st) => { const p = pathProgress(st); return { done: a.done + p.done, total: a.total + p.total }; }, { done: 0, total: 0 });
+  const openAt = Math.max(0, PATH.findIndex((st) => { const p = pathProgress(st); return p.done < p.total; }));
+  const reveal = (label, q, a) => `<div class="pf-q"><b>${label}</b><p>${q}</p><details><summary>Antwort zeigen</summary><p>${a}</p></details></div>`;
+  $('#page').innerHTML = `<div class="pfad">
+    <h1>Lernpfad</h1>
+    <p class="lede">Neun Etappen, eine pro Modul, jede gleich aufgebaut: ein Experiment in 2 Minuten, eine Vorhersage, ein typischer Fehler, eine Übung, bei der du auch absichtlich etwas kaputtmachst, eine Checkliste und eine Challenge. Plane etwa eine Stunde pro Tag. Die Reihenfolge ist wichtiger als das Tempo.</p>
+    <div class="pf-total"><span>${all.done} / ${all.total} Punkte abgehakt</span><div class="sc-bar"><i style="width:${(all.done / all.total) * 100}%;background:var(--primary)"></i></div></div>
+    ${PATH.map((st, k) => {
+      const sec = SECTIONS.find((s) => s.n === st.n);
+      const pr = pathProgress(st);
+      return `<details class="card pf-stage" data-n="${st.n}" ${k === openAt ? 'open' : ''}>
+        <summary><span class="fold" style="background:${sec.color}"></span><span class="n">Etappe ${+st.n}</span><b>${esc(sec.title)}</b><small>${st.weeks} · ${pr.done}/${pr.total}</small></summary>
+        <p class="pf-goal">${icon('target', 14)} ${st.goal}</p>
+        <div class="pf-grid">
+          <div class="pf-box"><small>${icon('flask', 13)} EXPERIMENT · 2 MIN.</small><p>${st.experiment.text}</p><a class="btn sm" href="${st.experiment.href}">${st.experiment.label} →</a></div>
+          ${reveal('Verstanden, wenn du vorhersagen kannst:', st.predict.q, st.predict.a)}
+          <div class="pf-box pf-warn"><small>${icon('alert', 13)} TYPISCHER FEHLER</small><p>${st.mistake}</p></div>
+          <div class="pf-box"><small>${icon('practice', 13)} ÜBUNG</small><p>${st.practice.text}</p><a class="btn sm" href="${st.practice.href}">${st.practice.label} →</a></div>
+        </div>
+        <div class="pf-check"><small>CHECKLISTE · DAS KANNST DU DANACH</small>
+          ${st.check.map((c, i) => `<label><input type="checkbox" data-k="${pathKey(st.n, i)}" ${store.goals[pathKey(st.n, i)] ? 'checked' : ''}> <span>${c}</span></label>`).join('')}
+        </div>
+        ${reveal('Challenge', st.challenge.q, st.challenge.a)}
+        <div class="pf-foot"><a class="btn sm" href="#/ueben/modul/${st.n}">${icon('practice', 13)} Modul ${+st.n} üben</a></div>
+      </details>`;
+    }).join('')}
+  </div>`;
+  $('#page').querySelectorAll('.pf-check input').forEach((box) => box.addEventListener('change', () => {
+    if (box.checked) store.goals[box.dataset.k] = true; else delete store.goals[box.dataset.k];
+    save();
+    const st = PATH.find((x) => box.dataset.k.startsWith(`pfad-${x.n}-`));
+    const pr = pathProgress(st);
+    const stage = box.closest('.pf-stage');
+    stage.querySelector('summary small').textContent = `${st.weeks} · ${pr.done}/${pr.total}`;
+    const tot = PATH.reduce((a, x) => { const q = pathProgress(x); return { done: a.done + q.done, total: a.total + q.total }; }, { done: 0, total: 0 });
+    $('#page').querySelector('.pf-total span').textContent = `${tot.done} / ${tot.total} Punkte abgehakt`;
+    $('#page').querySelector('.pf-total i').style.width = `${(tot.done / tot.total) * 100}%`;
+  }));
+}
+
 function renderGlossar() {
   const page = $('#page');
   page.innerHTML = `<div class="gl-head">
@@ -1470,6 +1550,7 @@ addEventListener('keydown', (e) => {
   if (drawer.classList.contains('open')) return;
   if (cur.view === 'sim' && sim.visible) { sim.key(e); return; }
   if (cur.view === 'p' && pe.visible) { pe.key(e); return; }
+  if (cur.view === 'ladezeit') { lz.key(e, $('#page')); return; }
   if (cur.view !== 'lesson' || !cur.lesson?.steps) return;
   const n = cur.lesson.steps.length;
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -1480,6 +1561,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) $('#pauseBtn').click();
   } else if (cur.step < n && !e.repeat) {
     if (stage && key === 'r') $('#replayBtn').click();
+    else if (key === 'a') $('#autoBtn').click();
     else if (stage && key === '0') $('#camBtn').click();
     else if (/^[1-8]$/.test(key)) toggleBit(+key - 1);
   }
