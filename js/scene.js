@@ -8,11 +8,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const INK = new THREE.Color('#1b1b20');
+const INK = new THREE.Color('#18181b');
 export const C = {
-  plate: '#e7e7e8', plateHi: '#d9eac3', body: '#f3f3f4', dark: '#555559', mid: '#9e9ea1',
-  screen: '#e3d9f3', cable: '#858588', rust: '#d0683a', green: '#7fc278', violet: '#9b86d6',
-  blue: '#5b9bd5', yellow: '#e8a33a', off: '#d0d0d2',
+  plate: '#e4e4e7', plateHi: '#dcfce7', body: '#f4f4f5', dark: '#52525b', mid: '#a1a1aa',
+  screen: '#ede9fe', cable: '#71717a', rust: '#ea580c', green: '#7fc278', violet: '#9b86d6',
+  blue: '#5b9bd5', yellow: '#e8a33a', off: '#d4d4d8',
 };
 export const LAYER = {
   data: { c: '#f6b98a', name: 'Daten', en: 'data' },
@@ -158,7 +158,7 @@ export class Stage {
     this.ground();
     const sc = document.createElement('canvas'); sc.width = sc.height = 128;
     const sx = sc.getContext('2d'), gr = sx.createRadialGradient(64, 64, 8, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(80,60,35,.32)'); gr.addColorStop(0.55, 'rgba(80,60,35,.12)'); gr.addColorStop(1, 'rgba(80,60,35,0)');
+    gr.addColorStop(0, 'rgba(24,24,27,.22)'); gr.addColorStop(0.55, 'rgba(24,24,27,.08)'); gr.addColorStop(1, 'rgba(24,24,27,0)');
     sx.fillStyle = gr; sx.fillRect(0, 0, 128, 128);
     this.shadowTex = new THREE.CanvasTexture(sc);
     this.root = new THREE.Group();
@@ -320,7 +320,7 @@ export class Stage {
     g.userData.mesh = m;
     return g;
   }
-  ghost(geo, color = '#8f7a5f') {
+  ghost(geo, color = '#71717a') {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.06, depthWrite: false })));
     const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), this.ghostLine);
@@ -463,7 +463,7 @@ export class Stage {
       pts.push(x1, 0, z1, x2, 0, z2);
       const a1 = Math.max(0, Math.min(1, (R - d1) / 12)) * 0.6;
       const a2 = Math.max(0, Math.min(1, (R - d2) / 12)) * 0.6;
-      cols.push(0.85, 0.8, 0.73, a1, 0.85, 0.8, 0.73, a2);
+      cols.push(0.78, 0.78, 0.80, a1, 0.78, 0.78, 0.80, a2);
     };
     for (let i = -N; i <= N; i++) for (let j = -N; j < N; j++) {
       addSeg(i, j, i, j + 1);
@@ -995,7 +995,7 @@ export class Stage {
         if (s.ends) {
           const w = Math.max(E.unit, 0.05);
           const na = this.part(new THREE.BoxGeometry(w, 0.8, 1.7).translate(w / 2, 0.4, 0), this.toon('#5b9bd5'), { edges: 0 });
-          const ba = this.part(new THREE.BoxGeometry(w, 0.8, 1.7).translate(-w / 2 + len, 0.4, 0), this.toon('#d0683a'), { edges: 0 });
+          const ba = this.part(new THREE.BoxGeometry(w, 0.8, 1.7).translate(-w / 2 + len, 0.4, 0), this.toon(C.rust), { edges: 0 });
           g.add(na, ba);
         }
         g.position.set(x0, 0.24, 0);

@@ -130,7 +130,7 @@ pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px
 .pfad { max-width: 980px; }
 .pf-total { display: grid; gap: 6px; margin: 4px 0 18px; font-size: 12.5px; color: var(--muted); }
 .pf-stage { padding: 0; margin-bottom: 12px; overflow: hidden; }
-.pf-stage > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 18px; cursor: pointer; }
+.pf-stage > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 18px; cursor: pointer; }
 .pf-stage > summary::-webkit-details-marker { display: none; }
 .pf-stage > summary .fold { width: 12px; height: 12px; border-radius: 3px; }
 .pf-stage > summary .n { font-size: 12px; color: var(--muted-2); font-weight: 600; }
@@ -233,3 +233,510 @@ pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px
 .insp-quiet { color: var(--muted-2); margin: 6px 0 0; }
 @media (max-width: 720px) { .insp { top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; max-height: 60%; } }
 .stagewrap:has(.insp:not([hidden])) .dock { visibility: hidden; }
+
+/* =========================================================================
+   M6 · Startseite (Due-Pill & Fehler-Schwerpunkte), Lernpfad (Einstufung,
+   Commit-before-Reveal, Stufen-Fortschritt) & Ladezeit-Experimente
+   ========================================================================= */
+
+/* Hero: Fällig-Pill (nur sichtbar bei due > 0) */
+.hero-due {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+  font-weight: 600;
+}
+.hero-due:hover:not(:disabled) {
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+/* Fehler-Schwerpunkte / Start-Tipp */
+.weak-card {
+  padding: 16px 18px;
+  margin: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.weak-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.weak-head h2, .weak-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.weak-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-2);
+}
+.weak-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.weak-tile {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.weak-mod {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.weak-mod .fold {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.weak-tile b {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.weak-stat {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.weak-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.weak-acts .btn {
+  display: inline-flex;
+  text-decoration: none;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.weak-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.weak-empty h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.weak-empty p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.weak-empty .btn {
+  display: inline-flex;
+  text-decoration: none;
+}
+
+/* Lernpfad · Einstufungstest (Placement Quiz) */
+.pf-place {
+  padding: 0;
+  margin: 0 0 16px;
+  overflow: hidden;
+}
+.pf-place-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: var(--sheet);
+}
+.pf-place-head h2, .pf-place-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-place-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 18px 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pf-place-summary .btn {
+  display: inline-flex;
+  text-decoration: none;
+}
+.pf-place-body {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px 16px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pf-place-q {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-place-qt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.pf-place-opts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.pf-place-opt {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.pf-place-opt:hover:not(:disabled) {
+  background: var(--card-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.pf-place-opt.is-selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+.pf-place-opt.is-right {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+  font-weight: 600;
+}
+.pf-place-opt.is-wrong {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.pf-place-why {
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-2);
+}
+.pf-place-why.is-ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.pf-place-why.is-no {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.pf-place-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+/* Lernpfad · Stufen-Status, Badges, kombinierter Fortschritt & Extras */
+.pf-stage.is-focus {
+  border-color: #d4d4d8;
+  box-shadow: 0 0 0 1px #18181b14, var(--shadow);
+}
+.pf-stage.is-mastered > summary {
+  color: var(--muted);
+}
+.pf-stage.is-mastered > summary b {
+  color: var(--ink-2);
+}
+.pf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pf-badge.focus {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.pf-badge.ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.pf-prog {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.pf-prog-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pf-prog-item.is-done {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.pf-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 18px 12px;
+}
+.pf-extras .btn {
+  display: inline-flex;
+  text-decoration: none;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+/* Lernpfad · Aktives Commit-before-Reveal (.pf-commit) */
+.pf-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.pf-commit-in {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  transition: border-color .15s;
+}
+.pf-commit-in:focus {
+  border-color: var(--line-strong);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.pf-commit-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pf-commit-res {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.pf-commit-yours {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.pf-commit-yours b {
+  color: var(--ink);
+}
+.pf-commit-ans {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: var(--ink);
+}
+.pf-commit-eval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pf-commit-eval .btn.sm.is-picked {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+
+/* Ladezeit-Labor · 2-Minuten-Experimente, Keep-Alive Dim & Klickbare Zellen */
+.lz-exps {
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lz-exps-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--muted-2);
+}
+.lz-exp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.lz-exp {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  padding: 10px 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: var(--pop);
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.lz-exp:hover {
+  background: var(--paper);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+.lz-exp.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+.lz-exp-t {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lz-exp-s {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  line-height: 1.35;
+}
+.lz-exp.is-active .lz-exp-s {
+  color: #d4d4d8;
+}
+.lz-exp-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #78350f;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.lz-exp-prompt .i {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.lz-seg.is-dim {
+  opacity: .52;
+}
+.lz-seg.is-dim label {
+  cursor: not-allowed;
+}
+.lz-dim-hint {
+  display: inline;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-2);
+}
+button.lz-cell {
+  cursor: pointer;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+button.lz-cell:hover {
+  border-color: var(--line-strong);
+  background: var(--card-2);
+}
+button.lz-cell.ok:hover {
+  background: #dcfce7;
+}
+button.lz-cell.is-lost-target {
+  box-shadow: 0 0 0 2px rgb(220 38 38 / .22);
+  border-color: #dc2626;
+}
+
+@media (max-width: 720px) {
+  .pf-place-opts { grid-template-columns: 1fr; }
+  .pf-prog { margin-left: 0; width: 100%; }
+  .lz-exp-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-place-opt, .pf-commit-in, .lz-exp, button.lz-cell { transition: none; }
+}

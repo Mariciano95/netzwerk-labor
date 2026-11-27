@@ -3,6 +3,7 @@ import { macToLinkLocal } from './ipv6.js';
 import { createSimulation } from './simulation.js';
 import { computeAutoRackLayout, createDefaultDeviceSpec } from './topology.js';
 import type {
+  CableType,
   DeviceSpec,
   DnsRecordType,
   LabCheckResult,
@@ -27,8 +28,87 @@ function applyBestPracticeRack(topo: TopologyJSON): TopologyJSON {
 }
 
 /* ==========================================================================
- * 5 Built-in FISI Labs (German, vendor-neutral, 100% deterministic)
+ * 6 Built-in FISI Labs (German, vendor-neutral, 100% deterministic)
  * ========================================================================== */
+
+function buildLabRackLayer1Topology(): TopologyJSON {
+  const pc1 = createDefaultDeviceSpec('pc', 1, 100, 230);
+  pc1.interfaces[0].ip = '192.168.10.10';
+  pc1.interfaces[0].mask = '255.255.255.0';
+  pc1.routes = [{ dst: '0.0.0.0', mask: '0.0.0.0', nextHop: '192.168.10.1' }];
+
+  const sw1 = createDefaultDeviceSpec('switch', 1, 310, 230);
+  // Intentional Fault 1: Switch SW1 is powered off (PDU / PSU off)
+  sw1.powered = false;
+  sw1.rack = { rackId: 'rack-1', u: 1, heightU: 1 };
+
+  const r1 = createDefaultDeviceSpec('router', 1, 530, 140);
+  r1.rack = { rackId: 'rack-1', u: 3, heightU: 1 };
+  const r1Eth0 = r1.interfaces.find((i) => i.id === 'eth0');
+  if (r1Eth0) {
+    r1Eth0.ip = '192.168.10.1';
+    r1Eth0.mask = '255.255.255.0';
+    // Intentional Fault 3: R1:eth0 is administratively down (fixable via RS-232 console)
+    r1Eth0.up = false;
+  }
+
+  const srv1 = createDefaultDeviceSpec('server', 1, 530, 320);
+  srv1.rack = { rackId: 'rack-1', u: 5, heightU: 2 };
+  const srvSfp0 = srv1.interfaces.find((i) => i.id === 'sfp0');
+  if (srvSfp0) {
+    srvSfp0.ip = '192.168.10.20';
+    srvSfp0.mask = '255.255.255.0';
+  }
+  srv1.routes = [{ dst: '0.0.0.0', mask: '0.0.0.0', nextHop: '192.168.10.1' }];
+
+  return {
+    schema: 'netzwerk-labor-topo',
+    version: 1,
+    name: 'Lab 1: Layer-1 & 19"-Rack-Fehlersuche',
+    devices: [pc1, sw1, r1, srv1],
+    links: [
+      {
+        id: 'link-1',
+        a: { deviceId: pc1.id, ifaceId: 'eth0' },
+        b: { deviceId: sw1.id, ifaceId: 'eth0' },
+        up: true,
+        speedMbps: 1000,
+        latencyMs: 12,
+        cableType: 'straight',
+      },
+      {
+        id: 'link-2',
+        a: { deviceId: sw1.id, ifaceId: 'eth1' },
+        b: { deviceId: r1.id, ifaceId: 'eth0' },
+        up: true,
+        speedMbps: 1000,
+        latencyMs: 12,
+        cableType: 'straight',
+      },
+      {
+        id: 'link-3',
+        a: { deviceId: sw1.id, ifaceId: 'sfp0' },
+        b: { deviceId: srv1.id, ifaceId: 'sfp0' },
+        up: true,
+        speedMbps: 1000,
+        latencyMs: 8,
+        cableType: 'fiber-sm',
+        // Intentional Fault 2: Fiber uplink cable cut
+        faults: { cableCut: true },
+      },
+      {
+        id: 'link-4',
+        a: { deviceId: pc1.id, ifaceId: 'rs232' },
+        b: { deviceId: r1.id, ifaceId: 'con0' },
+        up: true,
+        speedMbps: 0.0096,
+        latencyMs: 2,
+        cableType: 'console',
+      },
+    ],
+    settings: { dialect: 'standard' },
+  };
+}
 
 function buildLabSubnettingTopology(): TopologyJSON {
   const pc1 = createDefaultDeviceSpec('pc', 1, 90, 230);
@@ -62,7 +142,7 @@ function buildLabSubnettingTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 1: Subnetting & Statisches Routing',
+    name: 'Lab 2: Subnetting & Statisches Routing',
     devices: [pc1, r1, r2, pc2],
     links: [
       {
@@ -141,7 +221,7 @@ function buildLabVlanTrunkTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 2: VLANs & 802.1Q-Trunk',
+    name: 'Lab 3: VLANs & 802.1Q-Trunk',
     devices: [pc1, pc2, sw1, sw2, pc3, pc4],
     links: [
       {
@@ -238,7 +318,7 @@ function buildLabIntervlanTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 3: Inter-VLAN-Routing (ROAS)',
+    name: 'Lab 4: Inter-VLAN-Routing (ROAS)',
     devices: [pc1, pc2, sw1, r1],
     links: [
       {
@@ -313,7 +393,7 @@ function buildLabDhcpNatTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 4: DHCP, DNS & NAT/PAT',
+    name: 'Lab 5: DHCP, DNS & NAT/PAT',
     devices: [pc1, sw1, r1, isp, srv1],
     links: [
       {
@@ -430,7 +510,7 @@ function buildLabOspfAclTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 5: OSPF & ACL-Troubleshooting',
+    name: 'Lab 6: OSPF & ACL-Troubleshooting',
     devices: [pc1, r1, r2, r3, srv1],
     links: [
       {
@@ -484,6 +564,69 @@ function buildLabOspfAclTopology(): TopologyJSON {
 }
 
 export const LABS: LabDefinition[] = [
+  {
+    id: 'lab-rack-layer1',
+    title: 'Layer-1 & 19"-Rack-Fehlersuche',
+    subtitle: 'Stromversorgung, Glasfaser-Uplink & serielle Konsole',
+    difficulty: 'Einstieg',
+    durationMin: 10,
+    initialView: 'rack',
+    relatedLessons: ['geraete', 'kabel', 'cli'],
+    scenario:
+      'Nach Wartungsarbeiten im 19"-Serverschrank erreicht PC1 (192.168.10.10/24) weder das Gateway R1 (192.168.10.1) noch Server1 (192.168.10.20). Drei physische bzw. Layer-1-Störungen liegen vor: Switch SW1 ist stromlos, der Glasfaser-Uplink zum Server ist getrennt (Kabelbruch), und R1:eth0 ist administrativ abgeschaltet (Out-of-Band per RS-232-Konsole behebbar).',
+    tasks: [
+      'Schalte Switch SW1 (HE 1 im 19"-Rack) über die PDU bzw. Stromversorgung wieder ein.',
+      'Behebe den Glasfaser-Kabelbruch (cableCut) auf dem SFP-Uplink zwischen SW1:sfp0 und Server1:sfp0.',
+      'Aktiviere die administrativ abgeschaltete Schnittstelle R1:eth0 (HE 3) per serieller RS-232-Konsole (PC1:rs232 ↔ R1:con0) bzw. Router-CLI mit "set interface eth0 up".',
+      'Verifiziere von PC1 aus die Erreichbarkeit des Gateways R1 (192.168.10.1) und von Server1 (192.168.10.20) per Ping.',
+    ],
+    hints: [
+      'Im 19"-Rack (HE 1) ist Switch SW1 derzeit stromlos — schalte ihn über den Netzschalter in der Rack-PDU oder im Reiter "Physisch" wieder ein.',
+      'Klicke auf die gelbe Glasfaser-Verbindung SW1:sfp0 ↔ Server1:sfp0 und deaktiviere im Inspector den Fehler "Kabelbruch (cableCut)".',
+      'R1 (HE 3) ist über das RS-232-Konsolenkabel (PC1:rs232 ↔ R1:con0) Out-of-Band erreichbar: öffne die Konsole zu R1 und führe "set interface eth0 up" aus.',
+      'Prüfe abschließend im Terminal von PC1 mit "ping 192.168.10.1" und "ping 192.168.10.20", ob beide Ziele über den reparierten Switch und Glasfaser-Uplink antworten.',
+    ],
+    maxPoints: 100,
+    startTopology: buildLabRackLayer1Topology(),
+    checks: [
+      {
+        id: 'sw1-powered',
+        label: 'SW1 ist eingeschaltet (PDU / Netzteil aktiv)',
+        points: 20,
+        kind: 'device-powered',
+        params: { deviceId: 'sw-1' },
+      },
+      {
+        id: 'fiber-uplink-healthy',
+        label: 'Glasfaser-Uplink SW1 ↔ Server1 ist aktiv (kein Kabelbruch)',
+        points: 20,
+        kind: 'link-healthy',
+        params: { deviceA: 'sw-1', deviceB: 'srv-1', cableType: 'fiber' },
+      },
+      {
+        id: 'r1-eth0-up',
+        label: 'R1-Schnittstelle eth0 ist administrativ UP',
+        points: 20,
+        kind: 'iface-up',
+        params: { deviceId: 'r-1', ifaceId: 'eth0' },
+      },
+      {
+        id: 'ping-pc1-r1',
+        label: 'PC1 erreicht Gateway R1 (192.168.10.1)',
+        points: 20,
+        kind: 'ping-ok',
+        params: { from: 'pc-1', to: '192.168.10.1' },
+      },
+      {
+        id: 'ping-pc1-srv1',
+        label: 'PC1 erreicht Server1 (192.168.10.20) über Glasfaser-Uplink',
+        points: 20,
+        kind: 'ping-ok',
+        params: { from: 'pc-1', to: '192.168.10.20' },
+      },
+    ],
+  },
+
   {
     id: 'lab-subnetting',
     title: 'Subnetting & Statisches Routing',
@@ -1352,6 +1495,126 @@ function evaluateCheck(
       return makeResult(
         false,
         `Kein ACL-Treffer auf ${router.name}: ${otherReason}`
+      );
+    }
+
+    case 'device-powered': {
+      const deviceId = String(p.deviceId ?? '');
+      const dev = findDevice(probeSim.getTopology(), deviceId);
+      if (!dev) {
+        return makeResult(false, `Gerät "${deviceId}" existiert in der Topologie nicht.`);
+      }
+      if (dev.powered === false) {
+        return makeResult(
+          false,
+          `${dev.name} ist derzeit stromlos (ausgeschaltet) — bitte über PDU / Netzteil einschalten.`
+        );
+      }
+      return makeResult(true, `${dev.name} ist eingeschaltet und wird mit Strom versorgt.`);
+    }
+
+    case 'link-healthy': {
+      const topo = probeSim.getTopology();
+      const linkId = typeof p.linkId === 'string' && p.linkId.length > 0 ? p.linkId : undefined;
+      const deviceA = typeof p.deviceA === 'string' && p.deviceA.length > 0 ? p.deviceA : undefined;
+      const deviceB = typeof p.deviceB === 'string' && p.deviceB.length > 0 ? p.deviceB : undefined;
+      const cableType = typeof p.cableType === 'string' && p.cableType.length > 0 ? p.cableType : undefined;
+
+      const matchesCable = (ct: CableType | undefined): boolean => {
+        if (!cableType) return true;
+        if (cableType === 'fiber') return ct === 'fiber-sm' || ct === 'fiber-mm';
+        return ct === cableType;
+      };
+
+      const matchingEndpoints = topo.links.filter((l) => {
+        if (linkId) return l.id === linkId;
+        if (deviceA && deviceB) {
+          return (
+            (l.a.deviceId === deviceA && l.b.deviceId === deviceB) ||
+            (l.a.deviceId === deviceB && l.b.deviceId === deviceA)
+          );
+        }
+        return false;
+      });
+
+      const devAName = deviceA ? (findDevice(topo, deviceA)?.name ?? deviceA) : '';
+      const devBName = deviceB ? (findDevice(topo, deviceB)?.name ?? deviceB) : '';
+      const linkDesc = linkId
+        ? `Link "${linkId}"`
+        : deviceA && deviceB
+          ? `${devAName} ↔ ${devBName}`
+          : 'angeforderter Link';
+
+      const matchingCable = matchingEndpoints.filter((l) => matchesCable(l.cableType));
+      const healthy = matchingCable.find((l) => l.up && !l.faults?.cableCut);
+
+      if (healthy) {
+        return makeResult(
+          true,
+          `Verbindung ${linkDesc} (${healthy.cableType ?? 'Standard'}) ist aktiv und störungsfrei.`
+        );
+      }
+      if (matchingCable.some((l) => l.faults?.cableCut)) {
+        return makeResult(
+          false,
+          `Verbindung ${linkDesc} ist durch Kabelbruch (cableCut) unterbrochen.`
+        );
+      }
+      if (matchingCable.some((l) => !l.up)) {
+        return makeResult(false, `Verbindung ${linkDesc} ist deaktiviert (DOWN).`);
+      }
+      if (matchingEndpoints.length > 0 && cableType) {
+        const foundTypes = matchingEndpoints.map((l) => l.cableType ?? 'unbekannt').join(', ');
+        return makeResult(
+          false,
+          `Verbindung ${linkDesc} nutzt Kabeltyp "${foundTypes}" statt "${cableType}".`
+        );
+      }
+      return makeResult(false, `Keine passende Verbindung ${linkDesc} gefunden.`);
+    }
+
+    case 'iface-up': {
+      const deviceId = String(p.deviceId ?? '');
+      const ifaceId = String(p.ifaceId ?? '');
+      const dev = findDevice(probeSim.getTopology(), deviceId);
+      if (!dev) {
+        return makeResult(false, `Gerät "${deviceId}" existiert nicht.`);
+      }
+      const iface = dev.interfaces.find((i) => i.id === ifaceId);
+      if (!iface) {
+        return makeResult(false, `Schnittstelle "${ifaceId}" auf ${dev.name} nicht gefunden.`);
+      }
+      if (iface.up === true) {
+        return makeResult(true, `Schnittstelle ${dev.name}:${iface.name} ist administrativ UP.`);
+      }
+      return makeResult(
+        false,
+        `Schnittstelle ${dev.name}:${iface.name} ist administrativ abgeschaltet (DOWN).`
+      );
+    }
+
+    case 'console-connected': {
+      const fromDeviceId = String(p.fromDeviceId ?? '');
+      const targetDeviceId = String(p.targetDeviceId ?? '');
+      const topo = probeSim.getTopology();
+      const fromName = findDevice(topo, fromDeviceId)?.name ?? fromDeviceId;
+      const targetName = findDevice(topo, targetDeviceId)?.name ?? targetDeviceId;
+      const target = probeSim.getConsoleTarget(fromDeviceId);
+      if (target && target.targetDeviceId === targetDeviceId) {
+        return makeResult(
+          true,
+          `Serielle RS-232-Konsole von ${fromName} zu ${target.targetName} ist aktiv (${target.linkId}).`
+        );
+      }
+      if (target) {
+        return makeResult(
+          false,
+          `Serielle Konsole von ${fromName} ist mit ${target.targetName} verbunden statt mit ${targetName}.`
+        );
+      }
+      return makeResult(
+        false,
+        `Keine aktive serielle RS-232-Konsolenverbindung von ${fromName} zu ${targetName} vorhanden.`
       );
     }
   }

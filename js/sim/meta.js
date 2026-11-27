@@ -1,0 +1,136 @@
+/* =========================================================================
+   Netzwerk Labor · Simulator-Metadaten (leichtgewichtig, ohne Engine-Import)
+   Erlaubt Startseite, Suche, Lektions-Verweise und Lernpfad den Zugriff auf
+   Lab-/Vorlagen-Listen und Fortschritt, ohne die Simulations-Engine zu laden.
+   ========================================================================= */
+
+export const SIM_STORAGE_KEY = 'netzwerk-labor-sim';
+
+export const SIM_LABS = [
+  {
+    id: 'lab-rack-layer1',
+    title: 'Layer-1 & 19"-Rack-Fehlersuche',
+    subtitle: 'Stromversorgung, Glasfaser-Uplink & serielle Konsole',
+    difficulty: 'Einstieg',
+    durationMin: 10,
+    relatedLessons: ['geraete', 'kabel', 'cli'],
+  },
+  {
+    id: 'lab-subnetting',
+    title: 'Subnetting & Statisches Routing',
+    subtitle: '/26-Subnetzmaske korrigieren & Rückroute ergänzen',
+    difficulty: 'Einstieg',
+    durationMin: 10,
+    relatedLessons: ['subnetting', 'vlsm', 'routing', 'static'],
+  },
+  {
+    id: 'lab-vlan-trunk',
+    title: 'VLANs & 802.1Q-Trunk',
+    subtitle: 'VLAN 10 & 20 über zwei Switches sauber trennen',
+    difficulty: 'Einstieg',
+    durationMin: 12,
+    relatedLessons: ['vlans', 'trunks'],
+  },
+  {
+    id: 'lab-intervlan',
+    title: 'Inter-VLAN-Routing (Router-on-a-Stick)',
+    subtitle: '802.1Q-Subinterface auf R1 & Trunk-Filter reparieren',
+    difficulty: 'Mittel',
+    durationMin: 15,
+    relatedLessons: ['roas', 'vlans', 'trunks'],
+  },
+  {
+    id: 'lab-dhcp-nat',
+    title: 'DHCP, DNS & NAT/PAT ins Internet',
+    subtitle: 'Automatische Client-Konfiguration & PAT-Overload auf R1',
+    difficulty: 'Mittel',
+    durationMin: 15,
+    relatedLessons: ['dhcp', 'dns', 'nat'],
+  },
+  {
+    id: 'lab-ospf-acl',
+    title: 'OSPF & ACL-Troubleshooting',
+    subtitle: 'Fehlendes OSPF-Netz ankündigen & ACL-Regelreihenfolge korrigieren',
+    difficulty: 'Prüfungsnah',
+    durationMin: 18,
+    relatedLessons: ['ospf', 'acl'],
+  },
+];
+
+export const SIM_PRESETS = [
+  {
+    id: 'two-subnets',
+    title: 'Zwei Subnetze & Routing',
+    subtitle: '192.168.1.0/24 ↔ R1 ↔ 192.168.2.0/24',
+  },
+  {
+    id: 'three-routers',
+    title: 'Statisches Multi-Hop-Routing',
+    subtitle: 'PC1 — R1 — R2 — R3 — Server1',
+  },
+  {
+    id: 'lan-switch',
+    title: 'Einfaches LAN (ARP & Switching)',
+    subtitle: '10.0.10.0/24 · Switch vs. Hub',
+  },
+  {
+    id: 'vlan-trunk',
+    title: 'VLANs & 802.1Q-Trunk',
+    subtitle: 'VLAN 10 & VLAN 20 · 802.1Q-Tagging',
+  },
+  {
+    id: 'stp-lag',
+    title: 'STP-Dreieck & Link Aggregation',
+    subtitle: 'SW1 (Root) · Po1 LACP · BLK-Port',
+  },
+  {
+    id: 'roas-intervlan',
+    title: 'Inter-VLAN-Routing (ROAS & SVI)',
+    subtitle: 'VLAN 10 ↔ R1 (eth0.10 / eth0.20) ↔ VLAN 20',
+  },
+  {
+    id: 'dhcp-dns-nat',
+    title: 'DHCP, DNS & NAT/PAT',
+    subtitle: 'DORA · PAT-Overload · web.schule.local',
+  },
+  {
+    id: 'ospf-acl-ipv6',
+    title: 'OSPF, ACL-Firewall & IPv6',
+    subtitle: 'Area 0 · WEB-ONLY ACL · Dual-Stack SLAAC',
+  },
+];
+
+function readRawSimStorage() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = JSON.parse(localStorage.getItem(SIM_STORAGE_KEY) || 'null');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isSimLabSolved(labId) {
+  const entry = readRawSimStorage()?.labs?.[labId];
+  return Boolean(entry === true || entry?.solved);
+}
+
+export function readSimSummary() {
+  const raw = readRawSimStorage();
+  const savedCount = Array.isArray(raw?.savedTopologies) ? raw.savedTopologies.length : 0;
+  const labsMap = raw?.labs && typeof raw.labs === 'object' && !Array.isArray(raw.labs) ? raw.labs : {};
+  let labDone = 0;
+  for (const lab of SIM_LABS) {
+    const entry = labsMap[lab.id];
+    if (entry === true || entry?.solved) labDone++;
+  }
+  return {
+    savedCount,
+    labDone,
+    labTotal: SIM_LABS.length,
+  };
+}
+
+export function getLabsForLesson(lessonId) {
+  return SIM_LABS.filter((lab) => lab.relatedLessons.includes(lessonId));
+}

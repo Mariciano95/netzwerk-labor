@@ -11,6 +11,37 @@ export const RTO_MIN = 200;       // Mindest-Timeout in ms (typischer Wert unter
 
 export const DEFAULTS = { rtt: 80, dnsCached: false, reuse: false, tls: '1.3', server: 80, segs: 8, lose: 0 };
 
+export const EXPERIMENTS = [
+  {
+    id: 'tls-latency',
+    title: 'Hohe Latenz & TLS 1.2 vs. 1.3',
+    sub: '240 ms RTT · TLS 1.2',
+    opts: { rtt: 240, tls: '1.2', dnsCached: false, reuse: false, server: 80, segs: 8, lose: 0 },
+    predict: 'Vorhersage: Wie viele ms sparst du, wenn du auf TLS 1.3 umschaltest — und wie viele Rundreisen fallen dadurch weg?',
+  },
+  {
+    id: 'second-click',
+    title: 'Zweiter Klick (Cache + Keep-Alive)',
+    sub: 'DNS im Cache · Verbindung aktiv',
+    opts: { rtt: 80, dnsCached: true, reuse: true, tls: '1.3', server: 40, segs: 8, lose: 0 },
+    predict: 'Vorhersage: Wie viele Rundreisen liegen beim zweiten Seitenaufruf überhaupt noch vor dem ersten Byte?',
+  },
+  {
+    id: 'tail-loss',
+    title: 'Fast Retransmit vs. Tail-Loss',
+    sub: 'Segment 7 verloren · Timeout',
+    opts: { rtt: 100, dnsCached: true, reuse: true, tls: '1.3', server: 60, segs: 8, lose: 7 },
+    predict: 'Vorhersage: Klicke im Empfangsfach zuerst auf Segment 2 und danach wieder auf Segment 7. Warum kostet der späte Verlust deutlich mehr Zeit?',
+  },
+  {
+    id: 'slow-start',
+    title: 'Slow-Start-Grenze (IW10)',
+    sub: '20 Segmente · 2 Flights',
+    opts: { rtt: 120, dnsCached: true, reuse: true, tls: '1.3', server: 60, segs: 20, lose: 0 },
+    predict: 'Vorhersage: Ins Anfangs-Staufenster passen 10 Segmente. Wie viele zusätzliche Rundreisen verursachen 20 Segmente gegenüber 8?',
+  },
+];
+
 const PHASES = [
   ['dns', 'DNS', 'Name → IP-Adresse'],
   ['tcp', 'TCP', 'Verbindung aufbauen'],
@@ -20,8 +51,10 @@ const PHASES = [
   ['res', 'Antwort', 'Segmente zum Client'],
 ];
 
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 /**
- * Rechnet den Ablauf. Rückgabe: { events, phases, segments, total }.
+ * Rechnet den Ablauf. Rückgabe: { events, phases, segments, recovery, total }.
  * events: { from, to, t0, t1, label, phase, kind } in ms; Lanes: 'c' Client, 'd' Resolver, 's' Server.
  */
 export function model(o) {
@@ -74,15 +107,17 @@ export function model(o) {
   let recovery = null;
   if (o.lose) {
     const lost = segs.find((s) => s.no === o.lose);
-    const later = segs.filter((s) => s.no > lost.no && Math.abs(s.sent - lost.sent) < rtt / 2).length;
-    if (later >= 3) {
-      const resend = lost.sent + rtt; // 3 doppelte ACKs sind etwa nach einer RTT zurück
-      recovery = { kind: 'fast', resend, arrive: resend + half, why: `${later} spätere Segmente lösen 3 doppelte ACKs aus → Fast Retransmit` };
-    } else {
-      const rto = Math.max(RTO_MIN, rtt * 1.5);
-      recovery = { kind: 'rto', resend: lost.sent + rto, arrive: lost.sent + rto + half, why: `Nur ${later} spätere Segmente, zu wenige doppelte ACKs → warten auf den Timeout (${Math.round(rto)} ms)` };
+    if (lost) {
+      const later = segs.filter((s) => s.no > lost.no && Math.abs(s.sent - lost.sent) < rtt / 2).length;
+      if (later >= 3) {
+        const resend = lost.sent + rtt; // 3 doppelte ACKs sind etwa nach einer RTT zurück
+        recovery = { kind: 'fast', resend, arrive: resend + half, why: `${later} spätere Segmente lösen 3 doppelte ACKs aus → Fast Retransmit` };
+      } else {
+        const rto = Math.max(RTO_MIN, rtt * 2);
+        recovery = { kind: 'rto', resend: lost.sent + rto, arrive: lost.sent + rto + half, why: `Nur ${later} spätere Segmente, zu wenige doppelte ACKs → warten auf den Timeout (${Math.round(rto)} ms)` };
+      }
+      lost.retx = recovery.arrive;
     }
-    lost.retx = recovery.arrive;
   }
   for (const s of segs) {
     ev.push({ from: 's', to: 'c', t0: s.sent, t1: s.arrive, label: `Segment ${s.no}`, phase: 'res', kind: s.lost ? 'lost' : 'seg', seg: s.no, k: s.k });
@@ -115,12 +150,50 @@ const B = (v) => `${v.toLocaleString('de-DE')} B`;
 
 export function createLadezeit({ icon }) {
   const o = { ...DEFAULTS };
-  let m = model(o), step = 0, timer = null;
+  let m = model(o), step = 0, timer = null, activeExp = null;
 
-  function render(root) {
+  function applyExperiment(expId) {
+    const exp = EXPERIMENTS.find((e) => e.id === expId);
+    if (!exp) return false;
+    Object.assign(o, exp.opts);
+    activeExp = exp.id;
+    return true;
+  }
+
+  function serverOptions() {
+    const base = [[20, 'schnell'], [80, 'normal'], [600, 'ausgelastet']];
+    if (!base.some(([v]) => v === o.server)) {
+      base.splice(1, 0, [o.server, 'Experiment']);
+    }
+    return base;
+  }
+
+  function syncTlsFieldset(root) {
+    const fs = root.querySelector('#lzTlsFs');
+    if (!fs) return;
+    fs.disabled = o.reuse;
+    fs.classList.toggle('is-dim', o.reuse);
+    const hint = fs.querySelector('.lz-dim-hint');
+    if (hint) hint.hidden = !o.reuse;
+  }
+
+  function render(root, expId) {
+    stopAuto(root);
+    if (expId) applyExperiment(expId);
+    const curExp = EXPERIMENTS.find((e) => e.id === activeExp) || null;
     root.innerHTML = `<div class="lz">
       <h1>Ladezeit-Labor</h1>
-      <p class="lede">Zwischen Klick und Seite liegen mehrere Rundreisen durchs Netz. Ändere eine Bedingung und sieh, wohin die Wartezeit wandert. Verliere danach absichtlich ein Segment und beobachte das Empfangsfach.</p>
+      <p class="lede">Zwischen Klick und Seite liegen mehrere Rundreisen durchs Netz. Ändere eine Bedingung und sieh, wohin die Wartezeit wandert. Verliere danach absichtlich ein Segment im Empfangsfach.</p>
+      <section class="card lz-exps" aria-label="2-Minuten-Experimente">
+        <div class="lz-exps-head">${icon('flask', 13)} 2-MINUTEN-EXPERIMENTE · VORHERSAGEN, DANN TESTEN</div>
+        <div class="lz-exp-grid">
+          ${EXPERIMENTS.map((exp) => `<button type="button" class="lz-exp${activeExp === exp.id ? ' is-active' : ''}" data-exp="${esc(exp.id)}" aria-pressed="${activeExp === exp.id}">
+            <span class="lz-exp-t">${esc(exp.title)}</span>
+            <span class="lz-exp-s">${esc(exp.sub)}</span>
+          </button>`).join('')}
+        </div>
+        ${curExp ? `<div class="lz-exp-prompt" role="status">${icon('bulb', 15)} <span>${esc(curExp.predict)}</span></div>` : ''}
+      </section>
       <div class="lz-grid">
         <section class="card lz-panel" aria-label="Bedingungen">
           <h3>Eine Bedingung ändern</h3>
@@ -132,11 +205,11 @@ export function createLadezeit({ icon }) {
           <fieldset class="lz-seg"><legend>Verbindung</legend>
             <label><input type="radio" name="lzConn" value="0" ${!o.reuse ? 'checked' : ''}> neu aufbauen</label>
             <label><input type="radio" name="lzConn" value="1" ${o.reuse ? 'checked' : ''}> wiederverwenden</label></fieldset>
-          <fieldset class="lz-seg"><legend>TLS-Version</legend>
+          <fieldset class="lz-seg${o.reuse ? ' is-dim' : ''}" id="lzTlsFs" ${o.reuse ? 'disabled' : ''}><legend>TLS-Version <span class="lz-dim-hint"${o.reuse ? '' : ' hidden'}>· übersprungen bei Keep-Alive</span></legend>
             <label><input type="radio" name="lzTls" value="1.3" ${o.tls === '1.3' ? 'checked' : ''}> TLS 1.3</label>
             <label><input type="radio" name="lzTls" value="1.2" ${o.tls === '1.2' ? 'checked' : ''}> TLS 1.2</label></fieldset>
           <fieldset class="lz-seg"><legend>Serverzeit</legend>
-            ${[[20, 'schnell'], [80, 'normal'], [600, 'ausgelastet']].map(([v, l]) => `<label><input type="radio" name="lzSrv" value="${v}" ${o.server === v ? 'checked' : ''}> ${l} · ${v} ms</label>`).join('')}</fieldset>
+            ${serverOptions().map(([v, l]) => `<label><input type="radio" name="lzSrv" value="${v}" ${o.server === v ? 'checked' : ''}> ${esc(l)} · ${v} ms</label>`).join('')}</fieldset>
           <fieldset class="lz-seg"><legend>Antwortgröße</legend>
             ${[4, 8, 20].map((v) => `<label><input type="radio" name="lzSegs" value="${v}" ${o.segs === v ? 'checked' : ''}> ${v} Segmente</label>`).join('')}</fieldset>
           <label class="lz-row"><span>Segment verlieren</span>
@@ -151,7 +224,7 @@ export function createLadezeit({ icon }) {
             <div class="lz-ctrl">
               <button class="btn sm" id="lzPrev" type="button" aria-label="Schritt zurück">${icon('arrowL', 14)}</button>
               <button class="btn sm go" id="lzNext" type="button">Nächster Schritt ${icon('arrowR', 14)}</button>
-              <button class="btn sm" id="lzAuto" type="button">${icon('play', 13)} Auto</button>
+              <button class="btn sm" id="lzAuto" type="button" aria-pressed="false">${icon('play', 13)} Auto</button>
               <button class="btn sm" id="lzRestart" type="button" aria-label="Von vorn">${icon('replay', 13)}</button>
             </div>
           </div>
@@ -164,7 +237,7 @@ export function createLadezeit({ icon }) {
           <div class="lz-trayhead"><span>In Reihenfolge geliefert <b id="lzIn">0 B</b></span><span>Wartet hinter einer Lücke <b id="lzWait">0 B</b></span><span>Nächstes erwartetes Byte <b id="lzNextB">0</b></span></div>
           <div class="lz-cells" id="lzCells"></div>
           <details class="lz-limits"><summary>Modellannahmen</summary>
-            <p>Simuliert, keine echten Pakete. Segmentgröße ${MSS} Byte (MSS bei MTU 1500). Anfangs-Staufenster ${INIT_CWND} Segmente, danach Verdopplung je Rundreise (Slow Start). Verlust nur einmal; ab 3 doppelten ACKs Fast Retransmit, sonst Timeout mit mindestens ${RTO_MIN} ms. Nach einem Verlust wird das Staufenster hier nicht verkleinert. Übertragungszeit auf der Leitung und Rechenzeit im Browser sind nicht enthalten. Die Werte zeigen Verhältnisse, sie sind kein Geschwindigkeitstest.</p>
+            <p>Simuliert, keine echten Pakete. Der DNS-Resolver nutzt vereinfacht dieselbe RTT wie der Webserver. Segmentgröße ${MSS} Byte (MSS bei MTU 1500). Anfangs-Staufenster ${INIT_CWND} Segmente, danach Verdopplung je Rundreise (Slow Start). Verlust nur einmal; ab 3 doppelten ACKs Fast Retransmit, sonst Timeout mit mindestens ${RTO_MIN} ms bzw. 2 × RTT (angelehnt an RFC 6298). Nach einem Verlust wird das Staufenster hier nicht verkleinert. Übertragungszeit auf der Leitung und Rechenzeit im Browser sind nicht enthalten. Die Werte zeigen Verhältnisse, sie sind kein Geschwindigkeitstest.</p>
           </details>
         </section>
       </div>
@@ -186,7 +259,8 @@ export function createLadezeit({ icon }) {
     const t = nowT();
     $('#lzNow').textContent = ms(t);
     $('#lzTotal').textContent = ms(m.total);
-    const firstByte = m.segments.length ? m.segments[0].arrive : 0;
+    const s0 = m.segments[0];
+    const firstByte = s0 ? (s0.lost ? s0.retx : s0.arrive) : 0;
     $('#lzRtts').textContent = `${(Math.round((firstByte - o.server) / o.rtt * 10) / 10).toLocaleString('de-DE')} × RTT + Server`;
     // Aufteilung der Zeit
     $('#lzBar').innerHTML = PHASES.map(([k, name]) => {
@@ -206,7 +280,7 @@ export function createLadezeit({ icon }) {
       const y1 = y(e.t0) + off, y2 = (e.kind === 'lost' ? (y(e.t0) + y(e.t1)) / 2 : y(e.t1)) + off;
       const lx = e.kind === 'lost' ? x2 - 40 : (x1 + x2) / 2, ly = (y1 + y2) / 2 - 4;
       const seg = e.phase === 'res' && e.kind !== 'retx' && e.kind !== 'lost' && e.seg > 1 && e.seg < m.segments.length && i !== step - 1;
-      return `<g class="${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${e.kind === 'lost' ? '' : 'marker-end="url(#lzArr)"'}/>${e.kind === 'lost' ? `<text class="x" x="${x2}" y="${y2 + 5}" text-anchor="middle">✕</text>` : ''}${seg ? '' : `<text x="${lx}" y="${ly}" text-anchor="middle">${e.label}</text>`}</g>`;
+      return `<g class="${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${e.kind === 'lost' ? '' : 'marker-end="url(#lzArr)"'}/>${e.kind === 'lost' ? `<text class="x" x="${x2}" y="${y2 + 5}" text-anchor="middle">✕</text>` : ''}${seg ? '' : `<text x="${lx}" y="${ly}" text-anchor="middle">${esc(e.label)}</text>`}</g>`;
     }).join('');
     const srv = m.phases.srv;
     $('#lzSeq').innerHTML = `<svg viewBox="0 0 650 ${H}" role="img" aria-label="Sequenzdiagramm: ${shown.length} von ${m.events.length} Nachrichten">
@@ -228,27 +302,41 @@ export function createLadezeit({ icon }) {
           : 'Die Antwort kommt in Segmenten. Pro Rundreise darf der Server nur so viele Segmente senden, wie das Staufenster erlaubt.',
     };
     $('#lzNote').textContent = step === 0 ? 'Drücke „Nächster Schritt“ oder „Auto“. Jeder Schritt ist eine Nachricht.' : `${step}/${m.events.length} · ${e.label}: ${notes[e.phase]}`;
-    // Empfangsfach
+    // Empfangsfach (klickbare Buttons zum direkten Umschalten des Verlusts)
     const tr = tray(m, t);
     $('#lzIn').textContent = B(tr.inOrder);
     $('#lzWait').textContent = B(tr.waiting);
     $('#lzNextB').textContent = tr.next.toLocaleString('de-DE');
-    $('#lzCells').innerHTML = tr.cells.map((c) => `<div class="lz-cell ${c.state}" title="Segment ${c.no}: Byte ${c.from.toLocaleString('de-DE')}–${c.to.toLocaleString('de-DE')}"><b>${c.no}</b><small>${({ ok: 'geliefert', wait: 'wartet', missing: 'fehlt', pending: 'unterwegs' })[c.state]}</small></div>`).join('');
+    $('#lzCells').innerHTML = tr.cells.map((c) => {
+      const isLostTarget = c.no === o.lose;
+      const stateLabel = ({ ok: 'geliefert', wait: 'wartet', missing: 'fehlt', pending: 'unterwegs' })[c.state];
+      return `<button type="button" class="lz-cell ${c.state}${isLostTarget ? ' is-lost-target' : ''}" data-seg="${c.no}" aria-pressed="${isLostTarget}" title="Klicken: dieses Segment verlieren/wiederherstellen (Byte ${c.from.toLocaleString('de-DE')}–${c.to.toLocaleString('de-DE')})"><b>${c.no}</b><small>${stateLabel}</small></button>`;
+    }).join('');
     root.querySelector('#lzPrev').disabled = step === 0;
     root.querySelector('#lzNext').disabled = step >= m.events.length;
   }
 
   function stopAuto(root) {
     clearInterval(timer); timer = null;
-    const b = root.querySelector('#lzAuto'); if (b) b.innerHTML = `${icon('play', 13)} Auto`;
+    const b = root?.querySelector('#lzAuto');
+    if (b) {
+      b.innerHTML = `${icon('play', 13)} Auto`;
+      b.setAttribute('aria-pressed', 'false');
+    }
   }
 
   function wire(root) {
     const $ = (s) => root.querySelector(s);
     const radio = (name, fn) => root.querySelectorAll(`input[name="${name}"]`).forEach((r) => r.addEventListener('change', () => { fn(r.value); stopAuto(root); recompute(root, true); }));
+    root.querySelectorAll('.lz-exp').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const expId = btn.dataset.exp;
+        if (applyExperiment(expId)) render(root);
+      });
+    });
     $('#lzRtt').addEventListener('input', (ev) => { o.rtt = +ev.target.value; $('#lzRttV').textContent = `${o.rtt} ms`; stopAuto(root); recompute(root, true); });
     radio('lzDns', (v) => { o.dnsCached = v === '1'; });
-    radio('lzConn', (v) => { o.reuse = v === '1'; });
+    radio('lzConn', (v) => { o.reuse = v === '1'; syncTlsFieldset(root); });
     radio('lzTls', (v) => { o.tls = v; });
     radio('lzSrv', (v) => { o.server = +v; });
     radio('lzSegs', (v) => {
@@ -256,14 +344,27 @@ export function createLadezeit({ icon }) {
       $('#lzLose').innerHTML = `<option value="0">keins</option>${Array.from({ length: o.segs }, (_, i) => `<option value="${i + 1}" ${o.lose === i + 1 ? 'selected' : ''}>Segment ${i + 1}</option>`).join('')}`;
     });
     $('#lzLose').addEventListener('change', (ev) => { o.lose = +ev.target.value; stopAuto(root); step = 0; recompute(root, false); });
-    $('#lzReset').addEventListener('click', () => { Object.assign(o, DEFAULTS); stopAuto(root); render(root); });
+    $('#lzCells').addEventListener('click', (ev) => {
+      const cell = ev.target.closest('button.lz-cell');
+      if (!cell) return;
+      const segNo = +cell.dataset.seg;
+      if (!Number.isInteger(segNo) || segNo < 1 || segNo > o.segs) return;
+      o.lose = o.lose === segNo ? 0 : segNo;
+      const sel = $('#lzLose');
+      if (sel) sel.value = String(o.lose);
+      stopAuto(root);
+      recompute(root, true);
+    });
+    $('#lzReset').addEventListener('click', () => { Object.assign(o, DEFAULTS); activeExp = null; stopAuto(root); render(root); });
     $('#lzNext').addEventListener('click', () => { stopAuto(root); if (step < m.events.length) { step++; draw(root); } });
     $('#lzPrev').addEventListener('click', () => { stopAuto(root); if (step > 0) { step--; draw(root); } });
     $('#lzRestart').addEventListener('click', () => { stopAuto(root); step = 0; draw(root); });
     $('#lzAuto').addEventListener('click', () => {
       if (timer) { stopAuto(root); return; }
       if (step >= m.events.length) step = 0;
-      $('#lzAuto').innerHTML = `${icon('pause', 13)} Pause`;
+      const autoBtn = $('#lzAuto');
+      autoBtn.innerHTML = `${icon('pause', 13)} Pause`;
+      autoBtn.setAttribute('aria-pressed', 'true');
       timer = setInterval(() => {
         if (!root.isConnected || step >= m.events.length) { stopAuto(root); return; }
         step++; draw(root);

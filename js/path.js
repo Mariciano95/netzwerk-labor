@@ -1,9 +1,10 @@
 /* =========================================================================
-   Netzwerk Labor · Lernpfad
+   Netzwerk Labor · Lernpfad & Einstufungstest
    Eine Etappe pro Modul, immer gleich aufgebaut:
-   Experiment (2 Min.) → Vorhersage → typischer Fehler → Übung (auch absichtlich
-   kaputtmachen) → Checkliste → Challenge. Links zeigen nur auf vorhandene
-   Lektionen (#/l/…), Protokolle (#/p/…), Simulator-Labs (#/sim/lab/…) und Übungen.
+   Experiment (2 Min.) → aktive Vorhersage → typischer Fehler → Übung →
+   Feynman-Selbsttest → Challenge. Links zeigen nur auf vorhandene
+   Lektionen (#/l/…), Protokolle (#/p/…), Ladezeit-Labor (#/ladezeit),
+   Simulator-Labs/Vorlagen (#/sim/…) und Übungen.
    ========================================================================= */
 
 export const PATH = [
@@ -17,6 +18,10 @@ export const PATH = [
     mistake: 'Bit und Byte verwechseln. 100 Mbit/s sind 12,5 MB/s, nicht 100 MB/s.',
     practice: { href: '#/ueben/rechnen', label: 'Endlos-Rechnen',
       text: 'Rechne 11000000 und 10101000 im Kopf in Dezimal um. Prüfe dich danach mit 10 Aufgaben im Endlos-Rechnen.' },
+    extras: [
+      { href: '#/sim/lab/lab-rack-layer1', label: 'Simulator-Lab „Layer-1 & 19"-Rack-Fehlersuche“' },
+      { href: '#/ladezeit', label: 'Ladezeit-Labor: Klick bis Webseite' },
+    ],
     check: [
       'Ein Oktett binär ↔ dezimal umrechnen',
       'Router, Switch und Access Point mit je einer Aufgabe unterscheiden',
@@ -77,6 +82,9 @@ export const PATH = [
     mistake: 'Unterschiedliches natives VLAN auf beiden Seiten eines Trunks. Ungetaggte Frames landen dann im falschen VLAN.',
     practice: { href: '#/sim/lab/lab-vlan-trunk', label: 'Simulator-Lab „VLANs & 802.1Q-Trunk“',
       text: 'Bring den Trunk zum Laufen. Nimm danach absichtlich ein VLAN aus der erlaubten Liste und beobachte, welcher Ping scheitert.' },
+    extras: [
+      { href: '#/sim/lab/lab-intervlan', label: 'Simulator-Lab „Inter-VLAN-Routing (ROAS)“' },
+    ],
     check: [
       'Access-Port und Trunk-Port unterscheiden',
       'Größe und Inhalt des 802.1Q-Tags nennen',
@@ -96,7 +104,11 @@ export const PATH = [
       a: 'Die MAC-Adressen, denn der Router baut einen neuen Ethernet-Header. Die IP-Adressen bleiben gleich (ohne NAT), die TTL sinkt um 1.' },
     mistake: 'Die Rückroute vergessen. Der Ping erreicht das Ziel, aber die Antwort findet den Weg zurück nicht.',
     practice: { href: '#/sim/sandbox', label: 'Simulator-Sandkasten',
-      text: 'Lade eine Vorlage mit zwei Routern, pinge quer durchs Netz und lösche dann absichtlich eine Route. Finde mit Traceroute, wo das Paket hängen bleibt.' },
+      text: 'Lade eine Vorlage mit mehreren Routern, pinge quer durchs Netz und lösche dann absichtlich eine Route. Finde mit Traceroute, wo das Paket hängen bleibt.' },
+    extras: [
+      { href: '#/sim/preset/three-routers', label: 'Vorlage „Statisches Multi-Hop-Routing“' },
+      { href: '#/sim/lab/lab-intervlan', label: 'Simulator-Lab „Inter-VLAN-Routing (ROAS)“' },
+    ],
     check: [
       'Eine Routing-Tabelle lesen: Ziel, Next Hop, Interface',
       'Longest Prefix Match an einem Beispiel erklären',
@@ -137,6 +149,9 @@ export const PATH = [
     mistake: '„Das Internet geht nicht“ als ein Problem sehen. Prüfe der Reihe nach: IP und Gateway (DHCP), Namensauflösung (DNS), Verbindung (TCP), Verschlüsselung (TLS), Anwendung (HTTP).',
     practice: { href: '#/sim/lab/lab-dhcp-nat', label: 'Simulator-Lab „DHCP, DNS & NAT/PAT ins Internet“',
       text: 'Löse das Lab. Ändere danach absichtlich den DNS-Server im DHCP-Pool, hole die Adresse neu und beobachte, welcher Test scheitert und welcher noch klappt.' },
+    extras: [
+      { href: '#/ladezeit', label: 'Ladezeit-Labor: DNS → TCP → TLS → HTTP' },
+    ],
     check: [
       'Die vier DHCP-Nachrichten in der richtigen Reihenfolge nennen',
       'Den Ablauf einer DNS-Auflösung erklären',
@@ -189,5 +204,99 @@ export const PATH = [
   },
 ];
 
+/** Einstufungstest: 1 kurze Diagnosefrage pro Etappe (01–09) für den schnellen Start. */
+export const PLACEMENT = [
+  {
+    n: '01',
+    q: 'Welcher Dezimalwert entspricht dem Binär-Oktett 11001000?',
+    opts: ['192', '200', '208'],
+    ok: 1,
+    why: '128 + 64 + 8 = 200. Das sichere Umrechnen von Oktetten ist die Basis für IPv4 und Subnetting.',
+  },
+  {
+    n: '02',
+    q: 'Ein Switch empfängt einen Frame mit unbekannter Ziel-MAC. Wie reagiert er?',
+    opts: [
+      'Er verwirft den Frame und meldet einen Fehler',
+      'Er flutet ihn an alle anderen Ports im selben VLAN',
+      'Er fragt das Standard-Gateway per ARP',
+    ],
+    ok: 1,
+    why: 'Unbekannte Unicast-Ziele flutet ein Switch im selben VLAN und lernt dabei die Quell-MAC am Eingangsport.',
+  },
+  {
+    n: '03',
+    q: 'In welchem Subnetz liegt die Host-Adresse 192.168.10.77/27?',
+    opts: [
+      '192.168.10.64/27 (Broadcast .95)',
+      '192.168.10.32/27 (Broadcast .63)',
+      '192.168.10.64/27 (Broadcast .127)',
+    ],
+    ok: 0,
+    why: 'Ein /27 hat Maske .224 und Blockgröße 32 (0, 32, 64, 96 …) → Netz .64, Broadcast .95.',
+  },
+  {
+    n: '04',
+    q: 'Wozu dient das 802.1Q-Tag auf einem Switch-Trunk?',
+    opts: [
+      'Es verschlüsselt den Datenverkehr zwischen zwei Switches',
+      'Es markiert Frames mit ihrer 12-Bit-VLAN-ID über eine gemeinsame Leitung',
+      'Es blockiert redundante Pfade gegen Layer-2-Schleifen',
+    ],
+    ok: 1,
+    why: 'Ein 802.1Q-Trunk transportiert mehrere VLANs über ein Kabel und kennzeichnet Frames mit einem 4-Byte-Tag.',
+  },
+  {
+    n: '05',
+    q: 'Ein Router kennt 10.0.0.0/8 (OSPF) und 10.20.0.0/16 (statisch). Welche Route wählt er für 10.20.5.1?',
+    opts: [
+      '10.20.0.0/16 wegen Longest Prefix Match',
+      '10.0.0.0/8 wegen schnellerer dynamischer Metrik',
+      'Beide abwechselnd per Load-Balancing',
+    ],
+    ok: 0,
+    why: 'Beim Routing gewinnt immer das längste passende Präfix (Longest Prefix Match) — noch vor Distanz und Metrik.',
+  },
+  {
+    n: '06',
+    q: 'Wie lautet die korrekt gekürzte Schreibweise von 2001:0db8:0000:0000:0000:0000:0000:0001?',
+    opts: ['2001:db8::0001', '2001:0db8::1', '2001:db8::1'],
+    ok: 2,
+    why: 'Führende Nullen fallen in jedem Block weg (0db8 → db8, 0001 → 1) und die längste Nullfolge wird einmal durch :: ersetzt.',
+  },
+  {
+    n: '07',
+    q: 'Ein Client kann 9.9.9.9 anpingen, aber „beispiel.de“ nicht auflösen. Was prüfst du zuerst?',
+    opts: [
+      'Das Standard-Gateway auf dem Client',
+      'Die DNS-Konfiguration und Erreichbarkeit von Port 53',
+      'Die Duplex-Einstellung am Access-Port',
+    ],
+    ok: 1,
+    why: 'Die IP-Verbindung steht bereits. Wenn nur Hostnamen scheitern, liegt die Ursache bei der Namensauflösung (DNS).',
+  },
+  {
+    n: '08',
+    q: 'Eine erweiterte ACL enthält nur „permit tcp any 10.0.3.20/32 eq 80“. Was passiert mit einem ICMP-Ping an 10.0.3.20?',
+    opts: [
+      'Er wird erlaubt, weil keine deny-Regel eingetragen ist',
+      'Er wird durch das implizite deny any am Ende verworfen',
+      'Er wird nur im Syslog gemeldet, aber weitergeleitet',
+    ],
+    ok: 1,
+    why: 'Am Ende jeder ACL steht ein unsichtbares „deny any“. Nicht explizit erlaubter Verkehr wird verworfen.',
+  },
+  {
+    n: '09',
+    q: 'Welcher HTTP-Statuscode einer REST-API heißt „angemeldet, aber für diese Ressource nicht berechtigt“?',
+    opts: ['401 Unauthorized', '404 Not Found', '403 Forbidden'],
+    ok: 2,
+    why: '401 bedeutet nicht oder ungültig angemeldet; 403 bedeutet authentifiziert, aber ohne Berechtigung.',
+  },
+];
+
 /** Schlüssel für einen Checklistenpunkt im Fortschritt (store.goals). */
 export const pathKey = (n, i) => `pfad-${n}-${i}`;
+
+/** Schlüssel für aktive Vorhersage / Challenge im Fortschritt (store.goals). */
+export const commitKey = (n, kind) => `pfad-${n}-${kind}`;

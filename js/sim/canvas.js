@@ -1,6 +1,6 @@
 /* =========================================================================
    Netzwerk Labor · Simulator: Interaktiver 2D-SVG-Topologie-Editor
-   Warm-Paper Inkworks Stil, 0 externe Abhängigkeiten, flüssig bei 50+ Geräten.
+   Zink-Design (shadcn/ui), 0 externe Abhängigkeiten, flüssig bei 50+ Geräten.
    ========================================================================= */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -11,13 +11,13 @@ const PORT_OFFSET = 64;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const CABLE_META = {
-  auto: { id: 'auto', label: 'Auto', color: '#5b7fa6', pill: '', sheen: false },
-  straight: { id: 'straight', label: 'Patch (RJ-45)', color: '#5b7fa6', pill: '', sheen: false },
-  crossover: { id: 'crossover', label: 'Crossover', color: '#4d8f82', pill: '', sheen: false },
-  'fiber-sm': { id: 'fiber-sm', label: 'Glasfaser SM', color: '#d99b26', pill: 'SM', sheen: true },
-  'fiber-mm': { id: 'fiber-mm', label: 'Glasfaser MM', color: '#3ea6b8', pill: 'MM', sheen: true },
-  console: { id: 'console', label: 'Konsole (RS-232)', color: '#6daed9', pill: 'CON', sheen: false },
-  serial: { id: 'serial', label: 'Seriell WAN', color: '#c45b3d', pill: 'WAN', sheen: false },
+  auto: { id: 'auto', label: 'Auto', color: '#2563eb', pill: '', sheen: false },
+  straight: { id: 'straight', label: 'Patch (RJ-45)', color: '#2563eb', pill: '', sheen: false },
+  crossover: { id: 'crossover', label: 'Crossover', color: '#0d9488', pill: '', sheen: false },
+  'fiber-sm': { id: 'fiber-sm', label: 'Glasfaser SM', color: '#d97706', pill: 'SM', sheen: true },
+  'fiber-mm': { id: 'fiber-mm', label: 'Glasfaser MM', color: '#0891b2', pill: 'MM', sheen: true },
+  console: { id: 'console', label: 'Konsole (RS-232)', color: '#0284c7', pill: 'CON', sheen: false },
+  serial: { id: 'serial', label: 'Seriell WAN', color: '#dc2626', pill: 'WAN', sheen: false },
 };
 
 export function inferPortMedia(iface) {
@@ -102,7 +102,7 @@ export const DEVICE_META = {
     type: 'pc',
     label: 'PC',
     short: 'PC',
-    tint: '#e8efd9',
+    tint: '#f0fdf4',
     l3: true,
     host: true,
     desc: 'Arbeitsplatzrechner (Linux-Shell)',
@@ -111,7 +111,7 @@ export const DEVICE_META = {
     type: 'server',
     label: 'Server',
     short: 'SRV',
-    tint: '#d6e5f6',
+    tint: '#dbeafe',
     l3: true,
     host: true,
     desc: 'Server-Host (Linux-Shell)',
@@ -120,7 +120,7 @@ export const DEVICE_META = {
     type: 'switch',
     label: 'Switch',
     short: 'SW',
-    tint: '#cfe3b2',
+    tint: '#dcfce7',
     l3: false,
     host: false,
     desc: 'Layer-2-Switch (MAC-Lernen)',
@@ -129,7 +129,7 @@ export const DEVICE_META = {
     type: 'l3switch',
     label: 'L3-Switch',
     short: 'L3',
-    tint: '#c9e0d6',
+    tint: '#ccfbf1',
     l3: true,
     host: false,
     desc: 'Layer-3-Switch (Switching & Routing)',
@@ -138,7 +138,7 @@ export const DEVICE_META = {
     type: 'router',
     label: 'Router',
     short: 'R',
-    tint: '#d6e5f6',
+    tint: '#dbeafe',
     l3: true,
     host: false,
     desc: 'IPv4-Router (Subnetz-Übergang)',
@@ -147,7 +147,7 @@ export const DEVICE_META = {
     type: 'firewall',
     label: 'Firewall',
     short: 'FW',
-    tint: '#f6cfc7',
+    tint: '#ffe4e6',
     l3: true,
     host: false,
     desc: 'Netzwerk-Firewall (WAN / LAN / DMZ)',
@@ -156,7 +156,7 @@ export const DEVICE_META = {
     type: 'ap',
     label: 'AP',
     short: 'AP',
-    tint: '#e7ddf5',
+    tint: '#ede9fe',
     l3: false,
     host: false,
     desc: 'Wireless Access Point',
@@ -165,7 +165,7 @@ export const DEVICE_META = {
     type: 'hub',
     label: 'Hub',
     short: 'HUB',
-    tint: '#fbe5bd',
+    tint: '#fef3c7',
     l3: false,
     host: false,
     desc: 'Layer-1-Hub (flutet alle Ports)',
@@ -174,7 +174,7 @@ export const DEVICE_META = {
     type: 'cloud',
     label: 'Cloud',
     short: 'WAN',
-    tint: '#e4eef8',
+    tint: '#f4f4f5',
     l3: true,
     host: false,
     desc: 'Externes Netz / WAN-Wolke',
@@ -194,16 +194,16 @@ export const DEVICE_ORDER = [
 ];
 
 const VLAN_PALETTE = [
-  { bg: '#cfe3b2', fg: '#2c5e27', stroke: '#4f7a44' }, // grün (z. B. VLAN 10)
-  { bg: '#e7ddf5', fg: '#4a2b7a', stroke: '#6c4ba0' }, // violett (z. B. VLAN 20)
-  { bg: '#d6e5f6', fg: '#1d4b7a', stroke: '#43709c' }, // blau (z. B. VLAN 30)
-  { bg: '#fcdcbd', fg: '#8a4414', stroke: '#b86228' }, // orange (z. B. VLAN 40)
-  { bg: '#fbe5bd', fg: '#785012', stroke: '#a97926' }, // gold
-  { bg: '#f6cfc7', fg: '#8f2c24', stroke: '#b54d44' }, // koralle
+  { bg: '#dcfce7', fg: '#15803d', stroke: '#16a34a' }, // grün (z. B. VLAN 10)
+  { bg: '#ede9fe', fg: '#6d28d9', stroke: '#7c3aed' }, // violett (z. B. VLAN 20)
+  { bg: '#dbeafe', fg: '#1d4ed8', stroke: '#2563eb' }, // blau (z. B. VLAN 30)
+  { bg: '#ffedd5', fg: '#c2410c', stroke: '#ea580c' }, // orange (z. B. VLAN 40)
+  { bg: '#fef3c7', fg: '#b45309', stroke: '#d97706' }, // amber
+  { bg: '#ffe4e6', fg: '#be123c', stroke: '#dc2626' }, // rot
 ];
 
 const VLAN_FIXED = {
-  1: { bg: '#eaeaeb', fg: '#5c5c60', stroke: '#959598' },
+  1: { bg: '#f4f4f5', fg: '#52525b', stroke: '#a1a1aa' },
   10: VLAN_PALETTE[0],
   20: VLAN_PALETTE[1],
   30: VLAN_PALETTE[2],
@@ -255,12 +255,12 @@ function findLagForIface(lagList, iface, ifaceId) {
 }
 
 /**
- * Liefert das Inkworks-SVG-Markup (ViewBox -24 -24 48 48) für jeden der 9 Gerätetypen.
+ * Liefert das SVG-Markup (ViewBox -24 -24 48 48) für jeden der 9 Gerätetypen.
  */
 export function deviceIconInner(type) {
-  const fill = '#f3f3f4';
-  const ink = '#424247';
-  const tint = DEVICE_META[type]?.tint || '#eaeaeb';
+  const fill = '#ffffff';
+  const ink = '#18181b';
+  const tint = DEVICE_META[type]?.tint || '#f4f4f5';
 
   switch (type) {
     case 'pc':
@@ -277,9 +277,9 @@ export function deviceIconInner(type) {
         <rect x="-10" y="-13" width="20" height="7" rx="1.5" fill="${tint}" stroke="${ink}" stroke-width="1.2"/>
         <rect x="-10" y="-3" width="20" height="7" rx="1.5" fill="${tint}" stroke="${ink}" stroke-width="1.2"/>
         <rect x="-10" y="7" width="20" height="7" rx="1.5" fill="${tint}" stroke="${ink}" stroke-width="1.2"/>
-        <circle cx="6.5" cy="-9.5" r="1.4" fill="#7fc278"/>
-        <circle cx="6.5" cy="0.5" r="1.4" fill="#7fc278"/>
-        <circle cx="6.5" cy="10.5" r="1.4" fill="#f2c14e"/>
+        <circle cx="6.5" cy="-9.5" r="1.4" fill="#16a34a"/>
+        <circle cx="6.5" cy="0.5" r="1.4" fill="#16a34a"/>
+        <circle cx="6.5" cy="10.5" r="1.4" fill="#d97706"/>
         <path d="M-7 -9.5h8M-7 0.5h8M-7 10.5h8" stroke="${ink}" stroke-width="1.2" stroke-linecap="round"/>
       `;
     case 'switch':
@@ -309,7 +309,7 @@ export function deviceIconInner(type) {
         <rect x="-14.5" y="-11.5" width="29" height="23" rx="2.5" fill="${tint}" stroke="${ink}" stroke-width="1.1"/>
         <path d="M-14.5 -4h29M-14.5 4h29M-5 -11.5v7.5M5 -11.5v7.5M0 -4v8M-9 -4v8M9 -4v8M-5 4v7.5M5 4v7.5"
               stroke="${ink}" stroke-width="1.2"/>
-        <path d="M0 -7c2.4 2.8 3.6 5.2 3.6 7.4a3.6 3.6 0 1 1-7.2 0c0-2.2 1.2-4.6 3.6-7.4z" fill="#d0683a" stroke="${ink}" stroke-width="1.1"/>
+        <path d="M0 -7c2.4 2.8 3.6 5.2 3.6 7.4a3.6 3.6 0 1 1-7.2 0c0-2.2 1.2-4.6 3.6-7.4z" fill="#dc2626" stroke="${ink}" stroke-width="1.1"/>
       `;
     case 'ap':
       return `
@@ -317,8 +317,8 @@ export function deviceIconInner(type) {
         <circle cx="0" cy="-3.5" r="2" fill="${ink}"/>
         <rect x="-18" y="2" width="36" height="14" rx="4" fill="${fill}" stroke="${ink}" stroke-width="1.6"/>
         <rect x="-14" y="5" width="28" height="8" rx="2" fill="${tint}" stroke="${ink}" stroke-width="1.1"/>
-        <circle cx="-8" cy="9" r="1.4" fill="#7fc278"/>
-        <circle cx="-3" cy="9" r="1.4" fill="#7fc278"/>
+        <circle cx="-8" cy="9" r="1.4" fill="#16a34a"/>
+        <circle cx="-3" cy="9" r="1.4" fill="#16a34a"/>
       `;
     case 'hub':
       return `
@@ -497,10 +497,10 @@ export function createCanvas(container, callbacks = {}) {
   el('path', {
     d: 'M 24 0 L 0 0 0 24',
     fill: 'none',
-    stroke: '#d6d6d8',
+    stroke: '#e4e4e7',
     'stroke-width': '0.8',
   }, pat);
-  el('circle', { cx: '0', cy: '0', r: '1.1', fill: '#bfbfc1' }, pat);
+  el('circle', { cx: '0', cy: '0', r: '1.1', fill: '#d4d4d8' }, pat);
 
   // Hintergrund-Rechteck im Weltkoordinatensystem für sanftes Mitbewegen des Rasters
   const viewport = el('g', { class: 'sim-viewport' }, svg);
@@ -833,7 +833,7 @@ export function createCanvas(container, callbacks = {}) {
       cx: (-wPort / 2 + 6).toFixed(1),
       cy: '0',
       r: '2.5',
-      fill: up ? '#7fc278' : '#e5534b',
+      fill: up ? '#16a34a' : '#dc2626',
     }, pg);
     const txt = el('text', {
       x: '3',
@@ -1240,7 +1240,7 @@ export function createCanvas(container, callbacks = {}) {
         }, g);
       }
 
-      // Dezenter Inkworks-Schatten (passend zur Silhouette, performant ohne SVG-Filter)
+      // Dezenter Schatten (passend zur Silhouette, performant ohne SVG-Filter)
       if (dev.type === 'router') {
         el('circle', {
           class: 'sim-node-shadow',

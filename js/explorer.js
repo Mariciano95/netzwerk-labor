@@ -389,24 +389,24 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
     const dev = Object.fromEntries(p.scene.devices.map((d) => [d.id, d]));
     const boxW = Math.min(colW - 12, 140), subMax = Math.max(10, Math.floor((boxW - 10) / 5.8));
     let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sequenzdiagramm">
-      <defs>${Object.entries(KC).map(([k, c]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="${c}" stroke="#1b1b20" stroke-width="1"/></marker>`).join('')}</defs>`;
+      <defs>${Object.entries(KC).map(([k, c]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="${c}" stroke="#18181b" stroke-width="1"/></marker>`).join('')}</defs>`;
     actors.forEach((id) => {
       const x = X(id), d = dev[id], sub = d.sub || '';
-      svg += `<line x1="${x}" y1="${top - 8}" x2="${x}" y2="${H - 8}" stroke="#bcbcbe" stroke-dasharray="4 4"/>
-        <g transform="translate(${x},22)">${sub ? `<title>${esc(d.label)} · ${esc(sub)}</title>` : ''}<rect x="-${boxW / 2}" y="-16" width="${boxW}" height="34" rx="8" fill="#f3f3f4" stroke="#424247" stroke-width="1.5"/>
-        <text y="-2" text-anchor="middle" font-weight="700" font-size="11.5">${esc(d.label)}</text><text y="11" text-anchor="middle" font-size="9.5" fill="#5c5c60">${esc(trim(sub, subMax))}</text></g>`;
+      svg += `<line x1="${x}" y1="${top - 8}" x2="${x}" y2="${H - 8}" stroke="#e4e4e7" stroke-dasharray="4 4"/>
+        <g transform="translate(${x},22)">${sub ? `<title>${esc(d.label)} · ${esc(sub)}</title>` : ''}<rect x="-${boxW / 2}" y="-16" width="${boxW}" height="34" rx="8" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1.2"/>
+        <text y="-2" text-anchor="middle" font-weight="700" font-size="11.5" fill="#18181b">${esc(d.label)}</text><text y="11" text-anchor="middle" font-size="9.5" fill="#71717a">${esc(trim(sub, subMax))}</text></g>`;
     });
     p.packets.forEach((k, i) => {
       const y = top + i * row + 26, cur = i === st.i, kind = k.kind || 'data', col = KC[kind];
       svg += `<g data-i="${i}" class="sq${cur ? ' cur' : ''}${i < st.i ? ' past' : ''}" style="cursor:pointer" role="button" tabindex="0" aria-label="Paket ${k.no}: ${esc(k.proto)}, ${esc(k.info)}"${cur ? ' aria-current="true"' : ''}>
-        <rect x="4" y="${y - 30}" width="${W - 8}" height="${row - 2}" rx="8" fill="${cur ? '#fbe5bd' : 'transparent'}"/>`;
+        <rect x="4" y="${y - 30}" width="${W - 8}" height="${row - 2}" rx="8" fill="${cur ? '#fef3c7' : 'transparent'}"/>`;
       for (const to of [k.to].flat().filter((t) => actors.includes(t))) {
         const x1 = X(k.from), x2 = X(to), dirn = Math.sign(x2 - x1) || 1;
         svg += `<line x1="${x1 + dirn * 4}" y1="${y}" x2="${x2 - dirn * 4}" y2="${y}" stroke="${col}" stroke-width="${cur ? 3.4 : 2.4}" ${kind === 'bcast' && Array.isArray(k.to) ? 'stroke-dasharray="6 4"' : ''} marker-end="url(#ah-${kind})"/>`;
       }
       const xs = [k.from, ...[k.to].flat()].filter((t) => actors.includes(t)).map(X);
       const minX = Math.min(...xs), maxX = Math.max(...xs), mid = (minX + maxX) / 2;
-      svg += `<text x="${mid}" y="${y - 7}" text-anchor="middle" font-size="10.5" font-weight="${cur ? 700 : 500}" fill="#1b1b20">${k.no}. ${esc(k.proto)} · ${esc(trim(k.info, Math.max(18, (maxX - minX) / 6.6)))}</text></g>`;
+      svg += `<text x="${mid}" y="${y - 7}" text-anchor="middle" font-size="10.5" font-weight="${cur ? 700 : 500}" fill="#18181b">${k.no}. ${esc(k.proto)} · ${esc(trim(k.info, Math.max(18, (maxX - minX) / 6.6)))}</text></g>`;
     });
     box.innerHTML = svg + '</svg>';
     keepInBox(box, box.querySelector('.sq.cur'), 8);

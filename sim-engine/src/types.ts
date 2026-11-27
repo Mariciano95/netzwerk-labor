@@ -688,7 +688,11 @@ export type LabCheckKind =
   | 'ospf-neighbors'
   | 'vlan-config'
   | 'route-exists'
-  | 'acl-blocks';
+  | 'acl-blocks'
+  | 'device-powered'
+  | 'link-healthy'
+  | 'iface-up'
+  | 'console-connected';
 
 export type LabDifficulty = 'Einstieg' | 'Mittel' | 'Prüfungsnah';
 
@@ -706,6 +710,7 @@ export interface LabDefinition {
   subtitle: string;
   difficulty: LabDifficulty;
   durationMin: number;
+  initialView?: 'logical' | 'rack';
   relatedLessons: string[];
   scenario: string;
   tasks: string[];

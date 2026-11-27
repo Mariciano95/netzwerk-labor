@@ -4,10 +4,16 @@
 import { Stage } from './scene.js';
 import { SECTIONS, ALL, LIVE, GLOSSARY } from './course.js';
 import { PROTOCOLS, META, TRIES } from './protocols.js';
-import { createExplorer } from './explorer.js';
-import { createSimulator } from './sim/index.js';
+import {
+  SIM_LABS,
+  SIM_PRESETS,
+  SIM_STORAGE_KEY,
+  readSimSummary,
+  isSimLabSolved as metaIsSimLabSolved,
+  getLabsForLesson,
+} from './sim/meta.js';
 import { icon } from './icons.js';
-import { PATH, pathKey } from './path.js';
+import { PATH, PLACEMENT, pathKey, commitKey } from './path.js';
 import { createLadezeit } from './ladezeit.js';
 const lz = createLadezeit({ icon });
 
@@ -15,11 +21,12 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const KEY = 'netzwerk-labor-v1';
 const PE_KEY = 'netzwerk-labor-pe';
-const SIM_KEY = 'netzwerk-labor-sim';
+const SIM_KEY = SIM_STORAGE_KEY;
 const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const fields = ['done', 'seen', 'visited', 'pos', 'goals', 'review'];
-const store = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {} };
+const store = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, placement: null };
 const legacyKeys = [];
+const validStageIds = new Set(SECTIONS.map((s) => s.n));
 function readProgress(key) {
   try {
     const data = JSON.parse(localStorage.getItem(key));
@@ -38,6 +45,7 @@ function mergeProgress(data) {
   }
   if (Array.isArray(data.drill)) store.drill.push(...data.drill);
   if (Object.hasOwn(data, 'last')) store.last = data.last;
+  if (isRecord(data.placement)) store.placement = data.placement;
 }
 function sanitizeStore(target) {
   target.drill = (Array.isArray(target.drill) ? target.drill : [])
@@ -54,6 +62,22 @@ function sanitizeStore(target) {
   for (const [k, v] of Object.entries(target.goals)) if (typeof v !== 'boolean') delete target.goals[k];
   for (const [k, v] of Object.entries(target.review)) if (!Number.isFinite(v?.dueAt) || typeof v.ok !== 'boolean' || !Number.isInteger(v.streak) || v.streak < 0 || v.streak > 3) delete target.review[k];
   if (typeof target.last !== 'string' || !Object.hasOwn(byId, target.last) || !byId[target.last].steps) target.last = null;
+  if (isRecord(target.placement) && isRecord(target.placement.scores)) {
+    const scores = {};
+    for (const [n, val] of Object.entries(target.placement.scores)) {
+      if (validStageIds.has(n) && typeof val === 'boolean') scores[n] = val;
+    }
+    if (Object.keys(scores).length) {
+      const firstWeak = SECTIONS.find((s) => scores[s.n] === false)?.n || SECTIONS[SECTIONS.length - 1].n;
+      const startStage = typeof target.placement.startStage === 'string' && validStageIds.has(target.placement.startStage)
+        ? target.placement.startStage
+        : firstWeak;
+      const takenAt = typeof target.placement.takenAt === 'string' && target.placement.takenAt.length <= 40
+        ? target.placement.takenAt
+        : new Date().toISOString().slice(0, 10);
+      target.placement = { scores, startStage, takenAt };
+    } else target.placement = null;
+  } else target.placement = null;
 }
 function readExplorerSolved() {
   try {
@@ -150,26 +174,28 @@ async function importProgressFile(file) {
   const explorerIn = isRecord(raw.explorer) ? raw.explorer : null;
   const simIn = isRecord(raw.sim) ? raw.sim : null;
   if (progressIn) {
-    const next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null };
+    const next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null, placement: null };
     for (const k of fields) if (isRecord(progressIn[k])) next[k] = { ...progressIn[k] };
     if (Array.isArray(progressIn.drill)) next.drill = [...progressIn.drill];
     if (typeof progressIn.last === 'string') next.last = progressIn.last;
+    if (isRecord(progressIn.placement)) next.placement = progressIn.placement;
     sanitizeStore(next);
     for (const k of fields) store[k] = next[k];
     store.drill = next.drill;
     store.last = next.last;
+    store.placement = next.placement;
     save();
   }
   let peSolved = countExplorerSolved();
   if (explorerIn) {
     const cleanPe = sanitizeExplorerSolved(explorerIn);
     try { localStorage.setItem(PE_KEY, JSON.stringify(cleanPe)); } catch { /* privat/voll */ }
-    pe?.reloadSolved?.(cleanPe);
+    peRef?.reloadSolved?.(cleanPe);
     peSolved = countExplorerSolved(cleanPe);
   }
   if (simIn) {
     try { localStorage.setItem(SIM_KEY, JSON.stringify(simIn)); } catch { /* privat/voll */ }
-    sim?.reloadState?.(simIn);
+    simRef?.reloadState?.(simIn);
   }
   const doneCount = LIVE.filter((l) => store.done[l.id]).length;
   const reviewCount = Object.keys(store.review).length;
@@ -187,7 +213,7 @@ function renderMasteryStrip({ withBackup = false } = {}) {
   const mastered = reviews.filter((r) => r.ok && r.streak >= 2).length;
   const peSolved = countExplorerSolved();
   const peTotal = totalExplorerTries();
-  const simSum = sim?.getStateSummary?.() || { savedCount: 0, labDone: 0, labTotal: 0 };
+  const simSum = simRef?.getStateSummary?.() || readSimSummary();
   const simSub = `Labs · ${simSum.savedCount} Gespeichert`;
   const recent = store.drill.slice(-3);
   const recentTxt = recent.length
@@ -330,43 +356,90 @@ $('#root').innerHTML = `
 </main>
 <main class="app" id="pageView" hidden><div class="page"><div class="page-in" id="page"></div></div></main>`;
 
-let stage = null;
-try { stage = new Stage($('#stage')); window.__stage = stage; stage.active = false; stage.onDevice = (info) => openInspector(info, true); $('#stage').classList.add('inspectable'); } catch {
-  $('#stage').innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--muted);text-align:center;padding:20px">3D ist in diesem Browser nicht verfügbar (WebGL).<br>Text, Abfrage und Üben funktionieren trotzdem.</div>';
-}
 const lessonWrap = $('#lessonView .stagewrap');
 const lessonTools = $('#lessonTools');
-const orbitBtn = $('.orbit-btn', lessonWrap);
-if (orbitBtn) $('.ctrls', lessonTools).prepend(orbitBtn);
-$('.ctrls', lessonTools).hidden = !stage;
-const pe = createExplorer({
-  lessonHref: (id) => lessonHash(id),
-  lessonTitle: (id) => Object.hasOwn(byId, id) ? byId[id].title + (byId[id].steps ? '' : ' (geplant)') : null,
-  onShow: () => {
-    $('#lessonView').hidden = true; $('#pageView').hidden = true;
-    if (stage) stage.active = false;
-    sim?.hide?.();
-    cur.view = 'p'; renderTree();
-  },
-});
-const sim = createSimulator({
-  lessonHref: (id) => lessonHash(id),
-  lessonTitle: (id) => Object.hasOwn(byId, id) ? byId[id].title + (byId[id].steps ? '' : ' (geplant)') : null,
-  onShow: (modeId) => {
-    $('#lessonView').hidden = true; $('#pageView').hidden = true;
-    if (stage) stage.active = false;
-    pe.hide();
-    cur.view = 'sim';
-    if (modeId !== undefined) cur.id = modeId;
-    document.title = 'Simulator · Netzwerk Labor';
-    renderTree();
-  },
-  onProgressChange: () => {
-    renderTree();
-    if (cur.view === 'start') renderStart();
-    else if (cur.view === 'ueben') renderDrill();
-  },
-});
+let stage = null, stageTried = false, orbitBtn = null;
+$('.ctrls', lessonTools).hidden = true;
+function ensureLessonStage() {
+  if (stageTried) return stage;
+  stageTried = true;
+  try {
+    stage = new Stage($('#stage'));
+    window.__stage = stage;
+    stage.active = false;
+    stage.onDevice = (info) => openInspector(info, true);
+    $('#stage').classList.add('inspectable');
+    orbitBtn = $('.orbit-btn', lessonWrap);
+    if (orbitBtn) $('.ctrls', lessonTools).prepend(orbitBtn);
+  } catch {
+    stage = null;
+    $('#stage').innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--muted);text-align:center;padding:20px">3D ist in diesem Browser nicht verfügbar (WebGL).<br>Text, Abfrage und Üben funktionieren trotzdem.</div>';
+  }
+  $('.ctrls', lessonTools).hidden = !stage;
+  return stage;
+}
+
+let peRef = null, peLoading = null;
+async function ensurePe() {
+  if (peRef) return peRef;
+  if (!peLoading) {
+    peLoading = import('./explorer.js').then(({ createExplorer }) => {
+      peRef = createExplorer({
+        lessonHref: (id) => lessonHash(id),
+        lessonTitle: (id) => (Object.hasOwn(byId, id) ? byId[id].title + (byId[id].steps ? '' : ' (geplant)') : null),
+        onShow: () => {
+          if (auto.on) setAuto(false);
+          $('#lessonView').hidden = true; $('#pageView').hidden = true;
+          if (stage) stage.active = false;
+          simRef?.hide?.();
+          lz.stop($('#page'));
+          cur.view = 'p'; renderTree();
+        },
+      });
+      return peRef;
+    }).catch((err) => {
+      peLoading = null;
+      throw err;
+    });
+  }
+  return peLoading;
+}
+
+let simRef = null, simLoading = null;
+async function ensureSim() {
+  if (simRef) return simRef;
+  if (!simLoading) {
+    simLoading = import('./sim/index.js').then(({ createSimulator }) => {
+      simRef = createSimulator({
+        lessonHref: (id) => lessonHash(id),
+        lessonTitle: (id) => (Object.hasOwn(byId, id) ? byId[id].title + (byId[id].steps ? '' : ' (geplant)') : null),
+        onShow: (modeId) => {
+          if (auto.on) setAuto(false);
+          $('#lessonView').hidden = true; $('#pageView').hidden = true;
+          if (stage) stage.active = false;
+          peRef?.hide?.();
+          lz.stop($('#page'));
+          cur.view = 'sim';
+          if (modeId !== undefined) cur.id = modeId;
+          document.title = 'Simulator · Netzwerk Labor';
+          renderTree();
+        },
+        onProgressChange: () => {
+          renderTree();
+          if (cur.view === 'start') renderStart();
+          else if (cur.view === 'ueben') renderDrill();
+          else if (cur.view === 'pfad') renderPfad();
+        },
+      });
+      return simRef;
+    }).catch((err) => {
+      simLoading = null;
+      throw err;
+    });
+  }
+  return simLoading;
+}
+
 const drawer = $('#drawer'), scrim = $('#scrim');
 let drawerFocusTimer;
 const openDrawer = (on) => {
@@ -374,7 +447,9 @@ const openDrawer = (on) => {
   const returnFocus = !on && drawer.contains(document.activeElement);
   drawer.classList.toggle('open', on); scrim.classList.toggle('open', on);
   drawer.inert = !on; $('#menuBtn').setAttribute('aria-expanded', on);
-  $('#lessonView').inert = on; $('#pageView').inert = on; $('#protoView').inert = on;
+  $('#lessonView').inert = on; $('#pageView').inert = on;
+  const protoView = document.getElementById('protoView');
+  if (protoView) protoView.inert = on;
   const simView = document.getElementById('simView');
   if (simView) simView.inert = on;
   if (on && document.activeElement !== $('#q')) drawerFocusTimer = setTimeout(() => {
@@ -443,26 +518,34 @@ function refreshInspector() {
 
 /* Auto-Modus: weiter, wenn die Animation einmal durchgelaufen ist und der Text gelesen sein kann */
 const auto = { on: false, since: 0, read: 0, lastT: 0, looped: false, last: true, next: null };
+let autoTimer = null;
 function setAuto(on) {
   auto.on = on;
+  clearInterval(autoTimer);
+  autoTimer = null;
   const b = $('#autoBtn');
   b.setAttribute('aria-pressed', String(on));
   b.classList.toggle('on', on);
   b.textContent = on ? 'Auto an' : 'Auto';
-  if (on) { auto.since = performance.now(); auto.lastT = stage?.t ?? 0; auto.looped = false; if (stage?.paused) $('#pauseBtn').click(); }
+  if (on) {
+    auto.since = performance.now();
+    auto.lastT = stage?.t ?? 0;
+    auto.looped = false;
+    if (stage?.paused) $('#pauseBtn').click();
+    autoTimer = setInterval(() => {
+      if (!auto.on || cur.view !== 'lesson' || !stage || stage.paused || document.hidden) return;
+      const t = stage.t;
+      if (t < auto.lastT - 0.05) auto.looped = true;
+      auto.lastT = t;
+      const animDone = !(Number.isFinite(stage.cycle) && stage.cycle > 0) || auto.looped;
+      if (!animDone || performance.now() - auto.since < auto.read) return;
+      if (auto.last) { setAuto(false); return; }
+      auto.since = performance.now() + 1e9;
+      auto.next?.();
+    }, 250);
+  }
 }
 $('#autoBtn').onclick = () => setAuto(!auto.on);
-setInterval(() => {
-  if (!auto.on || cur.view !== 'lesson' || !stage || stage.paused || document.hidden) return;
-  const t = stage.t;
-  if (t < auto.lastT - 0.05) auto.looped = true;
-  auto.lastT = t;
-  const animDone = !(Number.isFinite(stage.cycle) && stage.cycle > 0) || auto.looped;
-  if (!animDone || performance.now() - auto.since < auto.read) return;
-  if (auto.last) { setAuto(false); return; }
-  auto.since = performance.now() + 1e9;
-  auto.next?.();
-}, 250);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function setPauseIcon() {
   if (!stage) return;
@@ -505,14 +588,13 @@ const simLabSearchText = (l) => (l._st ||= [
   ...(l.relatedLessons || []), ...(l.lessonIds || []), ...(l.tags || []),
 ].filter(Boolean).join(' ').toLowerCase());
 function isSimLabSolved(labId) {
-  if (typeof sim?.isLabSolved === 'function') return sim.isLabSolved(labId);
-  const entry = readSimStorage()?.labs?.[labId];
-  return Boolean(entry === true || entry?.solved);
+  if (typeof simRef?.isLabSolved === 'function') return simRef.isLabSolved(labId);
+  return metaIsSimLabSolved(labId);
 }
 function matchSimPresets(ql) {
   if (!ql) return [];
   const out = [];
-  for (const lab of (sim.labs || [])) {
+  for (const lab of SIM_LABS) {
     if (simLabSearchText(lab).includes(ql)) {
       const solved = isSimLabSolved(lab.id);
       out.push({
@@ -528,10 +610,9 @@ function matchSimPresets(ql) {
   if (sandboxHay.includes(ql)) {
     out.push({ id: 'sandbox', href: '#/sim/sandbox', title: 'Sandkasten (Freie Topologie)', why: 'Simulator' });
   }
-  for (const p of (sim.presets || [])) {
+  for (const p of SIM_PRESETS) {
     if (simPresetSearchText(p).includes(ql)) {
-      const devCount = p.topology?.devices?.length;
-      out.push({ id: p.id, href: `#/sim/preset/${p.id}`, title: p.title, why: devCount ? `${devCount} Geräte` : 'Vorlage' });
+      out.push({ id: p.id, href: `#/sim/preset/${p.id}`, title: p.title, why: 'Vorlage' });
     }
   }
   return out;
@@ -604,9 +685,20 @@ function renderTree() {
 
 /* ---------------- Router ---------------- */
 const cur = { view: '', id: null, lesson: null, protocol: null, step: 0 };
+let routeSeq = 0;
 const lessonHash = (id, s = 0) => `#/l/${id}${byId[id].steps ? '/' + (s + 1) : ''}`;
 const validNumber = (part, max) => /^\d+$/.test(part ?? '') && +part >= 1 && +part <= max;
+function openSimMode(seq, modeId) {
+  ensureSim().then((s) => {
+    if (seq !== routeSeq) return;
+    const entering = !s.visible || cur.id !== modeId;
+    cur.id = modeId;
+    s.show(modeId);
+    if (entering) focusHeading($('#simView h1'));
+  }).catch(() => { if (seq === routeSeq) showNotFound('sim'); });
+}
 function route() {
+  const seq = ++routeSeq;
   const hash = location.hash;
   const parts = hash.match(/^#\/([^?]*)(?:\?(.*))?$/);
   const [rawView, id, number, ...rest] = (parts?.[1] ?? '').split('/');
@@ -614,9 +706,10 @@ function route() {
   const query = parts?.[2];
   const catalog = view === 'p' && (id === undefined || (id === '' && number === undefined));
   const simCatalog = view === 'sim' && (id === undefined || (id === '' && number === undefined));
+  const lzRoute = view === 'ladezeit' && (id === undefined || (id === '' && number === undefined));
   const normalize = (url) => { if (url !== hash) history.replaceState(history.state, '', url); };
   if (!hash || hash === '#/') showPage('start', renderStart);
-  else if (query !== undefined && !catalog && view !== 'sim') showNotFound(view);
+  else if (query !== undefined && !catalog && view !== 'sim' && !lzRoute) showNotFound(view);
   else if (view === 'ueben' && !rest.length && (
     id === undefined
     || ((id === 'faellig' || id === 'rechnen') && number === undefined)
@@ -637,63 +730,66 @@ function route() {
     showPage('spick', renderSpick);
   } else if (view === 'glossar' && id === undefined) showPage('glossar', renderGlossar);
   else if (view === 'pfad' && id === undefined) showPage('pfad', renderPfad);
-  else if (view === 'ladezeit' && id === undefined) showPage('ladezeit', () => lz.render($('#page')));
-  else if (simCatalog) {
+  else if (lzRoute) {
+    const exp = new URLSearchParams(query || '').get('exp') || '';
+    showPage('ladezeit', () => lz.render($('#page'), exp));
+  } else if (simCatalog) {
     cur.id = null;
-    showPage('sim', () => sim.renderIndex($('#page')));
+    showPage('sim', () => {
+      if (simRef) simRef.renderIndex($('#page'));
+      else $('#page').innerHTML = '<p class="lede">Simulator wird geladen…</p>';
+    });
+    if (!simRef) {
+      ensureSim().then((s) => {
+        if (seq !== routeSeq) return;
+        s.renderIndex($('#page'));
+        focusHeading($('#page h1'));
+      }).catch(() => { if (seq === routeSeq) showNotFound('sim'); });
+    }
   } else if (view === 'sim' && id === 'sandbox' && number === undefined && !rest.length) {
-    const entering = !sim.visible || cur.id !== 'sandbox';
-    cur.id = 'sandbox';
-    sim.show('sandbox');
-    if (entering) focusHeading($('#simView h1'));
+    openSimMode(seq, 'sandbox');
   } else if (view === 'sim' && id === 'preset' && number && !rest.length) {
-    const presets = sim.presets || [];
-    if (presets.length && !presets.some((p) => p.id === number)) showNotFound('sim');
-    else {
-      const entering = !sim.visible || cur.id !== number;
-      cur.id = number;
-      sim.show(number);
-      if (entering) focusHeading($('#simView h1'));
-    }
+    if (!SIM_PRESETS.some((p) => p.id === number)) showNotFound('sim');
+    else openSimMode(seq, number);
   } else if (view === 'sim' && id === 'lab' && number && !rest.length) {
-    const labs = sim.labs || [];
-    if (labs.length && !labs.some((l) => l.id === number)) showNotFound('sim');
-    else {
-      const modeId = `lab:${number}`;
-      const entering = !sim.visible || cur.id !== modeId;
-      cur.id = modeId;
-      sim.show(modeId);
-      if (entering) focusHeading($('#simView h1'));
-    }
-  } else if (view === 'sim' && id && number === undefined && !rest.length && (sim.labs || []).some((l) => l.id === id)) {
+    if (!SIM_LABS.some((l) => l.id === number)) showNotFound('sim');
+    else openSimMode(seq, `lab:${number}`);
+  } else if (view === 'sim' && id && number === undefined && !rest.length && SIM_LABS.some((l) => l.id === id)) {
     normalize(`#/sim/lab/${id}`);
-    const modeId = `lab:${id}`;
-    const entering = !sim.visible || cur.id !== modeId;
-    cur.id = modeId;
-    sim.show(modeId);
-    if (entering) focusHeading($('#simView h1'));
-  } else if (view === 'sim' && id && number === undefined && !rest.length && (sim.presets || []).some((p) => p.id === id)) {
+    openSimMode(seq, `lab:${id}`);
+  } else if (view === 'sim' && id && number === undefined && !rest.length && SIM_PRESETS.some((p) => p.id === id)) {
     normalize(`#/sim/preset/${id}`);
-    const entering = !sim.visible || cur.id !== id;
-    cur.id = id;
-    sim.show(id);
-    if (entering) focusHeading($('#simView h1'));
+    openSimMode(seq, id);
   } else if (catalog) {
     if (rawView === 'explorer') normalize(query ? `#/p/?${query}` : '#/p');
-    showPage('p', () => pe.renderIndex($('#page'), new URLSearchParams(query).get('q') || ''));
+    const qParam = new URLSearchParams(query).get('q') || '';
+    showPage('p', () => {
+      if (peRef) peRef.renderIndex($('#page'), qParam);
+      else $('#page').innerHTML = '<p class="lede">Protokoll-Explorer wird geladen…</p>';
+    });
+    if (!peRef) {
+      ensurePe().then((p) => {
+        if (seq !== routeSeq) return;
+        p.renderIndex($('#page'), qParam);
+        focusHeading($('#page h1'));
+      }).catch(() => { if (seq === routeSeq) showNotFound('p'); });
+    }
   } else if (view === 'p' && !rest.length) {
-    const protocol = pe.protocols.find((p) => p.id === id);
+    const protocol = PROTOCOLS.find((p) => p.id === id);
     if (!protocol) showNotFound(view);
     else {
       const valid = validNumber(number, protocol.packets.length), n = valid ? +number : 1;
       normalize(`#/p/${id}/${n}`);
-      const entering = !pe.visible || cur.protocol !== id;
-      cur.protocol = id;
-      pe.show(id, n);
-      linkStandards();
-      $('#peNow .route-notice')?.remove();
-      if (number !== undefined && !valid) $('#peNow').insertAdjacentHTML('afterbegin', routeNotice('Paket'));
-      if (entering) focusHeading($('#peTitle'));
+      ensurePe().then((p) => {
+        if (seq !== routeSeq) return;
+        const entering = !p.visible || cur.protocol !== id;
+        cur.protocol = id;
+        p.show(id, n);
+        linkStandards();
+        $('#peNow .route-notice')?.remove();
+        if (number !== undefined && !valid) $('#peNow').insertAdjacentHTML('afterbegin', routeNotice('Paket'));
+        if (entering) focusHeading($('#peTitle'));
+      }).catch(() => { if (seq === routeSeq) showNotFound('p'); });
     }
   } else if (view === 'l' && !rest.length && id && Object.hasOwn(byId, id)) {
     const lesson = byId[id];
@@ -725,7 +821,8 @@ function showNotFound(view) {
   showPage('missing', () => { $('#page').innerHTML = `<h1>${title}</h1><p>Prüfe den Link oder öffne die Übersicht.</p>${link}`; });
 }
 function showPage(view, fn, lesson) {
-  pe.hide(); sim.hide(); lz.stop($('#page')); closeInspector(false); cur.view = view; cur.lesson = lesson || cur.lesson;
+  if (auto.on) setAuto(false);
+  peRef?.hide?.(); simRef?.hide?.(); lz.stop($('#page')); closeInspector(false); cur.view = view; cur.lesson = lesson || cur.lesson;
   if (stage) stage.active = false;
   document.title = ({ start: 'Netzwerk Labor · Kursübersicht', ueben: 'Üben · Netzwerk Labor', spick: 'Spickzettel · Netzwerk Labor', pfad: 'Lernpfad · Netzwerk Labor', ladezeit: 'Ladezeit-Labor · Netzwerk Labor', glossar: 'Glossar · Netzwerk Labor', p: 'Protokolle · Netzwerk Labor', sim: 'Simulator · Netzwerk Labor', missing: 'Nicht gefunden · Netzwerk Labor' })[view] || `${lesson?.title || 'Netzwerk Labor'} · Netzwerk Labor`;
   $('#lessonView').hidden = true; $('#pageView').hidden = false;
@@ -742,7 +839,7 @@ function nextOpenLesson(after) {
 /* ---------------- Lektion ---------------- */
 let renderedLesson;
 function showLesson(lesson, step, corrected) {
-  pe.hide(); sim.hide();
+  peRef?.hide?.(); simRef?.hide?.(); lz.stop($('#page'));
   const lessonView = $('#lessonView');
   const wasVisible = !lessonView.hidden;
   const previousStep = cur.step;
@@ -750,6 +847,7 @@ function showLesson(lesson, step, corrected) {
   const quiz = step === lesson.steps.length;
   const focusedNav = document.activeElement?.closest('#prev:focus-visible, #next:focus-visible');
   lessonView.hidden = false; $('#pageView').hidden = true;
+  ensureLessonStage();
   cur.view = 'lesson'; renderedLesson = lesson;
   cur.lesson = lesson; cur.step = step;
   lessonView.classList.toggle('quiz-mode', quiz);
@@ -770,7 +868,7 @@ function showLesson(lesson, step, corrected) {
       ? `<span><i style="background:#a6d38b"></i>Frame</span><span><i style="background:#e5534b"></i>Broadcast</span><span><i style="background:#7fc278"></i>Antwort</span><span><i style="background:#93c0ef"></i>IP-Header</span>`
       : lesson.scene.type === 'octet' ? `<span><i style="background:#a6d38b"></i>Bit = 1</span><span><i style="background:#d0d0d2"></i>Bit = 0</span><span><i style="background:#f6cfa8"></i>wird geprüft</span>`
         : lesson.scene.type === 'addr' ? `<span><i style="background:#7fb2ea"></i>Netz-Bit</span><span><i style="background:#f2a66b"></i>Host-Bit</span><span><i style="background:#e5534b"></i>Präfix-Grenze</span>`
-        : `<span><i style="background:#5b9bd5"></i>Netzadresse</span><span><i style="background:#d0683a"></i>Broadcast</span><span><i style="background:#e5534b"></i>Host</span>`;
+        : `<span><i style="background:#5b9bd5"></i>Netzadresse</span><span><i style="background:#ea580c"></i>Broadcast</span><span><i style="background:#e5534b"></i>Host</span>`;
   }
   if (fresh || !wasVisible) {
     const jit = lesson.jit;
@@ -783,7 +881,7 @@ function showLesson(lesson, step, corrected) {
         <span>${p.packets.length} Pakete${tries ? ` · ${tries} ${tries === 1 ? 'Aufgabe' : 'Aufgaben'}` : ''}</span>
       </a>`;
     }).join('');
-    const matchedLabs = sim?.getLabsForLesson?.(lesson.id) || [];
+    const matchedLabs = getLabsForLesson(lesson.id);
     const labCards = matchedLabs.map((lab) => {
       const solved = isSimLabSolved(lab.id);
       const meta = [lab.difficulty, lab.durationMin ? `~${lab.durationMin} Min.` : ''].filter(Boolean).join(' · ');
@@ -1061,9 +1159,97 @@ function renderQuiz(lesson) {
   draw();
 }
 
+/* ---------------- Fehler-Schwerpunkte (SRS-Aggregation) ---------------- */
+function collectWeakSpots(limit = 3) {
+  const buckets = new Map();
+  const bump = (lesson, v, drillHref) => {
+    if (!lesson) return;
+    let b = buckets.get(lesson.id);
+    if (!b) {
+      b = {
+        id: lesson.id,
+        title: lesson.title,
+        sec: lesson.section,
+        href: lessonHash(lesson.id),
+        drillHref: drillHref || `#/ueben/modul/${lesson.section.n}`,
+        wrongCount: 0,
+        weakCount: 0,
+        score: 0,
+        dueAt: Infinity,
+      };
+      buckets.set(lesson.id, b);
+    }
+    if (!v.ok) { b.wrongCount++; b.score += 3; }
+    else if (v.streak === 0) { b.weakCount++; b.score += 2; }
+    else if (v.streak === 1) { b.weakCount++; b.score += 1; }
+    if (v.dueAt < b.dueAt) b.dueAt = v.dueAt;
+  };
+  for (const [id, v] of Object.entries(store.review)) {
+    if (!v || (v.ok && v.streak >= 2)) continue;
+    if (id.startsWith('gen:')) {
+      const lessonId = id.startsWith('gen:subnetz') ? 'subnetting' : 'oktett';
+      bump(byId[lessonId], v, '#/ueben/rechnen');
+    } else {
+      const lessonId = id.split(':')[0];
+      if (Object.hasOwn(byId, lessonId)) bump(byId[lessonId], v);
+    }
+  }
+  return [...buckets.values()]
+    .sort((a, b) => b.wrongCount - a.wrongCount || b.score - a.score || a.dueAt - b.dueAt)
+    .slice(0, limit);
+}
+
+function renderWeakSpots({ showEmptyTip = true } = {}) {
+  const weak = collectWeakSpots(3);
+  if (weak.length) {
+    return `<section class="card weak-card" aria-label="Deine Fehler-Schwerpunkte">
+      <div class="weak-head">
+        <h2>${icon('target', 16)} Deine Fehler-Schwerpunkte</h2>
+        <span class="weak-sub">Aus deinen letzten Abfragen &amp; Wiederholungen</span>
+      </div>
+      <div class="weak-grid">
+        ${weak.map((w) => `<div class="weak-tile">
+          <div class="weak-mod"><span class="fold" style="background:${w.sec.color}"></span>Modul ${w.sec.n} · ${esc(w.sec.title)}</div>
+          <b>${esc(w.title)}</b>
+          <span class="weak-stat">${w.wrongCount > 0 ? `${w.wrongCount}× falsch / unsicher` : `${w.weakCount}× noch nicht gefestigt`}</span>
+          <div class="weak-acts">
+            <a class="btn sm" href="${w.href}">Lektion öffnen</a>
+            <a class="btn sm go" href="${w.drillHref}">Gezielt üben →</a>
+          </div>
+        </div>`).join('')}
+      </div>
+    </section>`;
+  }
+  if (!showEmptyTip) return '';
+  if (store.placement) {
+    const recSec = SECTIONS.find((s) => s.n === store.placement.startStage);
+    const solvedN = Object.values(store.placement.scores).filter(Boolean).length;
+    const allRight = solvedN === PLACEMENT.length;
+    return `<section class="card weak-card" aria-label="Empfohlener Schwerpunkt">
+      <div class="weak-empty">
+        <div>
+          <h2>${icon('path', 16)} Einstufung: ${solvedN}/${PLACEMENT.length} sicher${allRight ? ' · Alle Grundlagen sitzen' : recSec ? ` · Empfohlener Fokus: Etappe ${+recSec.n}` : ''}</h2>
+          <p>${allRight ? 'Alle Grundlagen sitzen — vertiefe dein Wissen direkt mit den geführten FISI-Labs im Simulator.' : recSec ? `Starte gezielt bei Modul ${recSec.n} (${esc(recSec.title)}) im Lernpfad oder trainiere im Simulator.` : 'Alle Grundlagen sitzen — vertiefe dein Wissen mit den FISI-Labs im Simulator.'}</p>
+        </div>
+        <a class="btn go sm" href="${allRight ? '#/sim' : '#/pfad'}">${allRight ? 'Zu den FISI-Labs →' : 'Zum Lernpfad →'}</a>
+      </div>
+    </section>`;
+  }
+  return `<section class="card weak-card" aria-label="Start-Tipp">
+    <div class="weak-empty">
+      <div>
+        <h2>${icon('path', 16)} Start-Tipp: Einstufungstest (2 Min.)</h2>
+        <p>9 kurze Diagnosefragen zeigen dir sofort, bei welcher Etappe im Lernpfad sich dein Einstieg am meisten lohnt.</p>
+      </div>
+      <a class="btn go sm" href="#/pfad">Einstufung starten →</a>
+    </div>
+  </section>`;
+}
+
 /* ---------------- Startseite: Kursübersicht ---------------- */
 function renderStart() {
   const done = LIVE.filter((l) => store.done[l.id]).length;
+  const due = dueItems().length;
   const previous = store.last && byId[store.last];
   const resume = previous && !store.done[previous.id];
   const next = resume ? previous : nextOpenLesson(previous);
@@ -1076,17 +1262,17 @@ function renderStart() {
         <h1>Netzwerke verstehen, <mark>einen Schritt</mark> nach dem anderen.</h1>
         <p class="lede">${LIVE.length} Lektionen mit 3D-Netzwerken zum Drehen, Anhalten und Wiederholen. Jede endet mit einer Abfrage. Fachbegriffe und Befehle auf Englisch, so wie in der Prüfung.</p>
         <div class="hero-cta">
-          ${next ? `<a class="btn go" href="${lessonHash(next.id, savedStep)}"><span><small>${store.last ? 'Weiter lernen' : 'Loslegen'}</small>${next.title}</span>→</a>` : ''}
-          <a class="btn" href="#/pfad">${icon('path', 15)} Lernpfad</a>
-          <a class="btn" href="#/ueben/faellig">Heute fällig: ${dueItems().length}</a>
-          <a class="btn${next ? '' : ' go'}" href="#/ueben">${icon('practice', 15)} Üben</a>
-          <a class="btn" href="#/p">${icon('protocol', 15)} Protokoll-Explorer</a>
+          ${next ? `<a class="btn go" href="${lessonHash(next.id, savedStep)}"><span><small>${store.last ? 'Weiterlernen' : 'Loslegen'}</small>${esc(next.title)}</span>→</a>` : `<a class="btn go" href="#/ueben">${icon('practice', 15)} Üben →</a>`}
+          <a class="btn" href="#/pfad">${icon('path', 15)} Lernpfad &amp; Einstufung</a>
           <a class="btn" href="#/sim">${icon('sim', 15)} Simulator</a>
+          <a class="btn" href="#/ladezeit">${icon('timer', 15)} Ladezeit-Labor</a>
+          ${due > 0 ? `<a class="btn hero-due" href="#/ueben/faellig">${icon('practice', 15)} Heute fällig: ${due}</a>` : ''}
         </div>
       </div>
       <div class="hero-stat">${ring(done / LIVE.length)}<b>${done}<small>/${LIVE.length}</small></b><span>Lektionen fertig</span></div>
     </section>
     ${renderMasteryStrip({ withBackup: true })}
+    ${renderWeakSpots({ showEmptyTip: true })}
     <div class="secgrid">
       ${SECTIONS.map((s) => {
         const live = s.lessons.filter((l) => l.steps), d = s.lessons.filter((l) => store.done[l.id]).length;
@@ -1343,7 +1529,7 @@ function renderDrill(focus = false) {
     const correct = drill.res.slice(0, drill.count).filter(Boolean).length;
     const corrected = drill.res.slice(drill.count).filter(Boolean).length;
     const next = nextOpenLesson();
-    page.innerHTML = `<h1>Üben</h1>${modesBar}${renderMasteryStrip()}<div class="card drill">
+    page.innerHTML = `<h1>Üben</h1>${modesBar}${renderMasteryStrip()}${renderWeakSpots({ showEmptyTip: false })}<div class="card drill">
       <h2 class="ask-q">${drill.count ? `${correct} / ${drill.count} auf Anhieb richtig` : 'Heute ist nichts fällig'}</h2>
       ${drill.missed.length ? `<p>In der Wiederholung gelöst: ${corrected} / ${drill.missed.length}.</p>` : ''}
       ${drill.count ? '<p>Die nächste Wiederholung erscheint unter „Fällig“ und auf der Kursübersicht.</p>'
@@ -1377,6 +1563,7 @@ function renderDrill(focus = false) {
     ${modesBar}
     <p class="lede">${esc(ledeText)}</p>
     ${!isMath ? renderMasteryStrip() : ''}
+    ${!isMath ? renderWeakSpots({ showEmptyTip: false }) : ''}
     <div class="card drill">
       <div class="meta">
         <span>${isMath ? `Aufgabe ${drill.i + 1} · ${drill.okCount}/${drill.totalCount} richtig · Serie: ${drill.streak}` : `${retry ? 'Wiederholung' : 'Frage'} ${drill.i - start + 1} von ${end - start}`}</span>
@@ -1497,48 +1684,290 @@ interface fa0/1
 
 /* ---------------- Glossar ---------------- */
 /* ---------------- Lernpfad ---------------- */
+let placementOpen = false;
+let placementSubmitted = false;
+let placementDraft = {};
+const commitNotes = new Map();
+const commitOpen = new Set();
+
 function pathProgress(st) {
   const done = st.check.filter((_, i) => store.goals[pathKey(st.n, i)]).length;
   return { done, total: st.check.length };
 }
+
+function stageLabIds(st) {
+  const hrefs = [st.experiment?.href, st.practice?.href, ...(st.extras || []).map((e) => e.href)].filter(Boolean);
+  const ids = [];
+  for (const h of hrefs) {
+    const m = h.match(/^#\/sim\/lab\/([^/]+)$/);
+    if (m && !ids.includes(m[1])) ids.push(m[1]);
+  }
+  return ids;
+}
+
+function extraIcon(href) {
+  if (href.startsWith('#/sim')) return icon('sim', 13);
+  if (href.startsWith('#/ladezeit')) return icon('timer', 13);
+  if (href.startsWith('#/p/')) return icon('protocol', 13);
+  if (href.startsWith('#/l/')) return icon('learn', 13);
+  return icon('practice', 13);
+}
+
+function renderCommitInner(ck, label, q, a) {
+  const savedEval = Object.hasOwn(store.goals, ck) ? store.goals[ck] : null;
+  const revealed = commitOpen.has(ck) || savedEval !== null;
+  const draft = commitNotes.get(ck) || '';
+  if (!revealed) {
+    return `<b>${esc(label)}</b>
+      <p>${q}</p>
+      <div class="pf-commit">
+        <input type="text" class="pf-commit-in" placeholder="Deine Vermutung / Antwort (1 Satz oder Wert)…" aria-label="${esc(label)}" value="${esc(draft)}">
+        <div class="pf-commit-acts">
+          <button type="button" class="btn sm go" data-commit-go>Festhalten &amp; prüfen</button>
+          <button type="button" class="btn sm" data-commit-peek>Direkt ansehen</button>
+        </div>
+      </div>`;
+  }
+  return `<b>${esc(label)}</b>
+    <p>${q}</p>
+    <div class="pf-commit-res">
+      ${draft.trim() ? `<p class="pf-commit-yours"><b>Deine Antwort:</b> ${esc(draft.trim())}</p>` : ''}
+      <p class="pf-commit-ans"><b>Lösung:</b> ${a}</p>
+      <div class="pf-commit-eval" role="group" aria-label="Selbsteinschätzung">
+        <button type="button" class="btn sm${savedEval === true ? ' is-picked' : ''}" data-commit-eval="ok" aria-pressed="${savedEval === true}">${icon('check', 13)} Stimmte</button>
+        <button type="button" class="btn sm${savedEval === false ? ' is-picked' : ''}" data-commit-eval="close" aria-pressed="${savedEval === false}">Knapp</button>
+      </div>
+    </div>`;
+}
+
+function renderPlacementCard() {
+  const pl = store.placement;
+  const answeredCount = PLACEMENT.filter((q) => Number.isInteger(placementDraft[q.n])).length;
+  const scoreCount = pl ? PLACEMENT.filter((q) => pl.scores[q.n]).length : 0;
+  const focusSec = pl ? SECTIONS.find((s) => s.n === pl.startStage) : null;
+  const allRight = pl && scoreCount === PLACEMENT.length;
+  return `<section class="card pf-place" aria-label="Einstufungstest">
+    <div class="pf-place-head">
+      <div>
+        <h2>${icon('target', 16)} Einstufungstest (2 Min.)</h2>
+        <p style="margin:3px 0 0;color:var(--muted);font-size:12.5px">${pl
+          ? 'Dein persönlicher Einstieg ist aktiv. Du kannst den Test jederzeit wiederholen oder zurücksetzen.'
+          : '9 kurze Diagnosefragen (1 pro Etappe) zeigen dir sofort, wo du einsteigen solltest und welche Etappen schon sitzen.'}</p>
+      </div>
+      <div class="pf-place-acts" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn sm${pl ? '' : ' go'}" id="pfPlaceToggle" aria-expanded="${placementOpen}">
+          ${placementOpen ? 'Einklappen' : pl ? 'Neu testen' : 'Einstufung starten'}
+        </button>
+        ${pl ? '<button type="button" class="btn sm" id="pfPlaceReset">Zurücksetzen</button>' : ''}
+      </div>
+    </div>
+    ${pl ? `<div class="pf-place-summary" role="status">
+      <span><b>Ergebnis: ${scoreCount}/${PLACEMENT.length} sicher</b> · ${allRight
+        ? 'Alle Grundlagen sitzen — vertiefe mit den Prüfungs-Labs!'
+        : `Empfohlener Start: Etappe ${+focusSec.n} (${esc(focusSec.title)})`}</span>
+      ${focusSec ? `<button type="button" class="btn sm go" id="pfPlaceJump" data-stage="${focusSec.n}">Zur Etappe ${+focusSec.n} →</button>` : ''}
+    </div>` : ''}
+    ${placementOpen ? `<div class="pf-place-body">
+      ${PLACEMENT.map((q) => {
+        const sec = SECTIONS.find((s) => s.n === q.n);
+        const picked = placementDraft[q.n];
+        const showEval = placementSubmitted && Number.isInteger(picked);
+        const isRight = showEval && picked === q.ok;
+        return `<div class="pf-place-q" data-n="${q.n}">
+          <div class="pf-place-qt"><span class="n" style="display:block;font-size:11px;color:var(--muted-2);font-weight:600;margin-bottom:2px">Etappe ${+q.n} · ${esc(sec.title)}</span><b>${esc(q.q)}</b></div>
+          <div class="pf-place-opts">
+            ${q.opts.map((opt, idx) => {
+              const cls = ['pf-place-opt'];
+              if (picked === idx) cls.push('is-selected');
+              if (showEval && idx === q.ok) cls.push('is-right');
+              else if (showEval && picked === idx && idx !== q.ok) cls.push('is-wrong');
+              return `<button type="button" class="${cls.join(' ')}" data-pn="${q.n}" data-pi="${idx}" aria-pressed="${picked === idx}">${esc(opt)}</button>`;
+            }).join('')}
+          </div>
+          ${showEval ? `<div class="pf-place-why ${isRight ? 'is-ok' : 'is-no'}">${isRight ? icon('check', 13) + ' Richtig. ' : icon('x', 13) + ' Fokus-Thema. '}${esc(q.why)}</div>` : ''}
+        </div>`;
+      }).join('')}
+      <div class="pf-place-foot">
+        <span>${answeredCount} / ${PLACEMENT.length} beantwortet</span>
+        <button type="button" class="btn sm go" id="pfPlaceSubmit" ${answeredCount < PLACEMENT.length ? 'disabled' : ''}>Auswerten &amp; Lernpfad anpassen</button>
+      </div>
+    </div>` : ''}
+  </section>`;
+}
+
 function renderPfad() {
+  const page = $('#page');
   const all = PATH.reduce((a, st) => { const p = pathProgress(st); return { done: a.done + p.done, total: a.total + p.total }; }, { done: 0, total: 0 });
-  const openAt = Math.max(0, PATH.findIndex((st) => { const p = pathProgress(st); return p.done < p.total; }));
-  const reveal = (label, q, a) => `<div class="pf-q"><b>${label}</b><p>${q}</p><details><summary>Antwort zeigen</summary><p>${a}</p></details></div>`;
-  $('#page').innerHTML = `<div class="pfad">
+  const pl = store.placement;
+  const openAt = pl
+    ? Math.max(0, PATH.findIndex((st) => st.n === pl.startStage))
+    : Math.max(0, PATH.findIndex((st) => { const p = pathProgress(st); return p.done < p.total; }));
+  const commitMap = new Map();
+  const stageCommit = (st, kind, label, item) => {
+    const ck = commitKey(st.n, kind);
+    commitMap.set(ck, { label, q: item.q, a: item.a });
+    return `<div class="pf-q" data-commit="${ck}">${renderCommitInner(ck, label, item.q, item.a)}</div>`;
+  };
+  page.innerHTML = `<div class="pfad">
     <h1>Lernpfad</h1>
-    <p class="lede">Neun Etappen, eine pro Modul, jede gleich aufgebaut: ein Experiment in 2 Minuten, eine Vorhersage, ein typischer Fehler, eine Übung, bei der du auch absichtlich etwas kaputtmachst, eine Checkliste und eine Challenge. Plane etwa eine Stunde pro Tag. Die Reihenfolge ist wichtiger als das Tempo.</p>
-    <div class="pf-total"><span>${all.done} / ${all.total} Punkte abgehakt</span><div class="sc-bar"><i style="width:${(all.done / all.total) * 100}%;background:var(--primary)"></i></div></div>
+    <p class="lede">Neun Etappen, eine pro Modul, jede gleich aufgebaut: ein Experiment in 2 Minuten, eine aktive Vorhersage, ein typischer Fehler, eine Praxis-Übung, ein Feynman-Selbsttest und eine Challenge. Plane etwa eine Stunde pro Tag — Reihenfolge schlägt Tempo.</p>
+    ${renderPlacementCard()}
+    <div class="pf-total"><span>${all.done} / ${all.total} Selbsttest-Punkte abgehakt</span><div class="sc-bar"><i style="width:${(all.done / all.total) * 100}%;background:var(--primary)"></i></div></div>
     ${PATH.map((st, k) => {
       const sec = SECTIONS.find((s) => s.n === st.n);
       const pr = pathProgress(st);
-      return `<details class="card pf-stage" data-n="${st.n}" ${k === openAt ? 'open' : ''}>
-        <summary><span class="fold" style="background:${sec.color}"></span><span class="n">Etappe ${+st.n}</span><b>${esc(sec.title)}</b><small>${st.weeks} · ${pr.done}/${pr.total}</small></summary>
+      const secDone = sec.lessons.filter((l) => store.done[l.id]).length;
+      const labs = stageLabIds(st);
+      const labsSolved = labs.filter((id) => isSimLabSolved(id)).length;
+      const isFocus = pl && pl.startStage === st.n && !pl.scores[st.n];
+      const isMastered = pl && pl.scores[st.n] === true;
+      const shouldOpen = isFocus || (!pl && k === openAt) || (pl && pl.startStage === st.n);
+      return `<details class="card pf-stage${isFocus ? ' is-focus' : ''}${isMastered ? ' is-mastered' : ''}" data-n="${st.n}" ${shouldOpen ? 'open' : ''}>
+        <summary>
+          <span class="fold" style="background:${sec.color}"></span>
+          <span class="n">Etappe ${+st.n}</span>
+          <b>${esc(sec.title)}</b>
+          ${isFocus ? '<span class="pf-badge focus">Fokus empfohlen</span>' : isMastered ? '<span class="pf-badge ok">Sitzend ✓</span>' : ''}
+          <span class="pf-prog">
+            <span class="pf-prog-item${secDone === sec.lessons.length ? ' is-done' : ''}">Lektionen ${secDone}/${sec.lessons.length}</span>
+            <span class="pf-prog-item${pr.done === pr.total ? ' is-done' : ''}" data-pf-check>Check ${pr.done}/${pr.total}</span>
+            ${labs.length ? `<span class="pf-prog-item${labsSolved === labs.length ? ' is-done' : ''}">${labs.length === 1 ? (labsSolved ? 'Lab ✓' : 'Lab offen') : `Labs ${labsSolved}/${labs.length}`}</span>` : ''}
+          </span>
+        </summary>
         <p class="pf-goal">${icon('target', 14)} ${st.goal}</p>
         <div class="pf-grid">
-          <div class="pf-box"><small>${icon('flask', 13)} EXPERIMENT · 2 MIN.</small><p>${st.experiment.text}</p><a class="btn sm" href="${st.experiment.href}">${st.experiment.label} →</a></div>
-          ${reveal('Verstanden, wenn du vorhersagen kannst:', st.predict.q, st.predict.a)}
+          <div class="pf-box"><small>${icon('flask', 13)} EXPERIMENT · 2 MIN.</small><p>${st.experiment.text}</p><a class="btn sm" href="${st.experiment.href}">${esc(st.experiment.label)} →</a></div>
+          ${stageCommit(st, 'predict', 'Verstanden, wenn du vorhersagen kannst:', st.predict)}
           <div class="pf-box pf-warn"><small>${icon('alert', 13)} TYPISCHER FEHLER</small><p>${st.mistake}</p></div>
-          <div class="pf-box"><small>${icon('practice', 13)} ÜBUNG</small><p>${st.practice.text}</p><a class="btn sm" href="${st.practice.href}">${st.practice.label} →</a></div>
+          <div class="pf-box"><small>${icon('practice', 13)} ÜBUNG</small><p>${st.practice.text}</p><a class="btn sm" href="${st.practice.href}">${esc(st.practice.label)} →</a></div>
         </div>
-        <div class="pf-check"><small>CHECKLISTE · DAS KANNST DU DANACH</small>
+        <div class="pf-check"><small>${icon('bulb', 13)} FEYNMAN-SELBSTTEST · KANNST DU ES LAUT IN 2 SÄTZEN ERKLÄREN?</small>
           ${st.check.map((c, i) => `<label><input type="checkbox" data-k="${pathKey(st.n, i)}" ${store.goals[pathKey(st.n, i)] ? 'checked' : ''}> <span>${c}</span></label>`).join('')}
         </div>
-        ${reveal('Challenge', st.challenge.q, st.challenge.a)}
-        <div class="pf-foot"><a class="btn sm" href="#/ueben/modul/${st.n}">${icon('practice', 13)} Modul ${+st.n} üben</a></div>
+        ${stageCommit(st, 'challenge', 'Challenge', st.challenge)}
+        ${(st.extras || []).length ? `<div class="pf-extras">${st.extras.map((ex) => `<a class="btn sm" href="${ex.href}">${extraIcon(ex.href)} ${esc(ex.label)} →</a>`).join('')}</div>` : ''}
+        <div class="pf-foot">
+          <a class="btn sm" href="#/ueben/modul/${st.n}">${icon('practice', 13)} Modul ${+st.n} üben</a>
+        </div>
       </details>`;
     }).join('')}
   </div>`;
-  $('#page').querySelectorAll('.pf-check input').forEach((box) => box.addEventListener('change', () => {
+
+  // Einstufungstest-Interaktionen
+  const placeToggle = $('#pfPlaceToggle', page);
+  if (placeToggle) placeToggle.onclick = () => {
+    placementOpen = !placementOpen;
+    if (placementOpen && store.placement && !placementSubmitted) placementDraft = {};
+    if (!placementOpen) placementSubmitted = false;
+    renderPfad();
+  };
+  const placeReset = $('#pfPlaceReset', page);
+  if (placeReset) placeReset.onclick = () => {
+    store.placement = null;
+    placementDraft = {};
+    placementSubmitted = false;
+    placementOpen = false;
+    save();
+    renderPfad();
+  };
+  const placeJump = $('#pfPlaceJump', page);
+  if (placeJump) placeJump.onclick = () => {
+    const target = page.querySelector(`.pf-stage[data-n="${placeJump.dataset.stage}"]`);
+    if (target) {
+      target.open = true;
+      target.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    }
+  };
+  page.querySelectorAll('.pf-place-opt').forEach((btn) => {
+    btn.onclick = () => {
+      placementDraft[btn.dataset.pn] = +btn.dataset.pi;
+      placementSubmitted = false;
+      const qBox = btn.closest('.pf-place-q');
+      qBox.querySelectorAll('.pf-place-opt').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('is-selected', on);
+        b.classList.remove('is-right', 'is-wrong');
+        b.setAttribute('aria-pressed', String(on));
+      });
+      qBox.querySelector('.pf-place-why')?.remove();
+      const answered = PLACEMENT.filter((q) => Number.isInteger(placementDraft[q.n])).length;
+      const foot = $('.pf-place-foot span', page);
+      if (foot) foot.textContent = `${answered} / ${PLACEMENT.length} beantwortet`;
+      const sub = $('#pfPlaceSubmit', page);
+      if (sub) sub.disabled = answered < PLACEMENT.length;
+    };
+  });
+  const placeSubmit = $('#pfPlaceSubmit', page);
+  if (placeSubmit) placeSubmit.onclick = () => {
+    const scores = {};
+    for (const q of PLACEMENT) scores[q.n] = placementDraft[q.n] === q.ok;
+    const firstWeak = SECTIONS.find((s) => !scores[s.n])?.n
+      || PATH.find((st) => pathProgress(st).done < pathProgress(st).total)?.n
+      || SECTIONS[SECTIONS.length - 1].n;
+    store.placement = { scores, startStage: firstWeak, takenAt: new Date().toISOString().slice(0, 10) };
+    placementSubmitted = true;
+    placementOpen = true;
+    save();
+    renderPfad();
+  };
+
+  // Active Commit-Before-Reveal (Vorhersage & Challenge)
+  const wireCommitBox = (box) => {
+    const ck = box.dataset.commit;
+    const meta = commitMap.get(ck);
+    if (!meta) return;
+    const commitAndReveal = () => {
+      const inp = box.querySelector('.pf-commit-in');
+      if (inp) commitNotes.set(ck, inp.value);
+      commitOpen.add(ck);
+      box.innerHTML = renderCommitInner(ck, meta.label, meta.q, meta.a);
+      wireCommitBox(box);
+    };
+    const inp = box.querySelector('.pf-commit-in');
+    if (inp) {
+      inp.addEventListener('input', () => commitNotes.set(ck, inp.value));
+      inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); commitAndReveal(); }
+      });
+    }
+    const goBtn = box.querySelector('[data-commit-go]');
+    if (goBtn) goBtn.onclick = commitAndReveal;
+    const peekBtn = box.querySelector('[data-commit-peek]');
+    if (peekBtn) peekBtn.onclick = () => {
+      commitOpen.add(ck);
+      box.innerHTML = renderCommitInner(ck, meta.label, meta.q, meta.a);
+      wireCommitBox(box);
+    };
+    box.querySelectorAll('[data-commit-eval]').forEach((btn) => {
+      btn.onclick = () => {
+        const isOk = btn.dataset.commitEval === 'ok';
+        store.goals[ck] = isOk;
+        save();
+        box.querySelectorAll('[data-commit-eval]').forEach((b) => {
+          const picked = (b.dataset.commitEval === 'ok') === isOk;
+          b.classList.toggle('is-picked', picked);
+          b.setAttribute('aria-pressed', String(picked));
+        });
+      };
+    });
+  };
+  page.querySelectorAll('.pf-q[data-commit]').forEach(wireCommitBox);
+
+  // Feynman-Selbsttest Checkliste
+  page.querySelectorAll('.pf-check input').forEach((box) => box.addEventListener('change', () => {
     if (box.checked) store.goals[box.dataset.k] = true; else delete store.goals[box.dataset.k];
     save();
     const st = PATH.find((x) => box.dataset.k.startsWith(`pfad-${x.n}-`));
     const pr = pathProgress(st);
-    const stage = box.closest('.pf-stage');
-    stage.querySelector('summary small').textContent = `${st.weeks} · ${pr.done}/${pr.total}`;
+    const stageEl = box.closest('.pf-stage');
+    const checkPill = stageEl.querySelector('[data-pf-check]');
+    if (checkPill) {
+      checkPill.textContent = `Check ${pr.done}/${pr.total}`;
+      checkPill.classList.toggle('is-done', pr.done === pr.total);
+    }
     const tot = PATH.reduce((a, x) => { const q = pathProgress(x); return { done: a.done + q.done, total: a.total + q.total }; }, { done: 0, total: 0 });
-    $('#page').querySelector('.pf-total span').textContent = `${tot.done} / ${tot.total} Punkte abgehakt`;
-    $('#page').querySelector('.pf-total i').style.width = `${(tot.done / tot.total) * 100}%`;
+    page.querySelector('.pf-total span').textContent = `${tot.done} / ${tot.total} Selbsttest-Punkte abgehakt`;
+    page.querySelector('.pf-total i').style.width = `${(tot.done / tot.total) * 100}%`;
   }));
 }
 
@@ -1577,15 +2006,15 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && key === 'k' && !e.isComposing) { e.preventDefault(); $('#q').focus(); return; }
   const inField = !!e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
   if (inField) {
-    if (e.key === 'Escape' && cur.view === 'sim' && sim.visible) {
+    if (e.key === 'Escape' && cur.view === 'sim' && simRef?.visible) {
       if (drawer.classList.contains('open')) openDrawer(false);
       else e.target.blur?.();
     }
     return;
   }
   if (e.defaultPrevented || e.isComposing) return;
-  if (cur.view === 'sim' && sim.visible && (e.metaKey || e.ctrlKey) && !e.altKey) {
-    if (!drawer.classList.contains('open') && (key === 'z' || key === 'y')) { sim.key(e); return; }
+  if (cur.view === 'sim' && simRef?.visible && (e.metaKey || e.ctrlKey) && !e.altKey) {
+    if (!drawer.classList.contains('open') && (key === 'z' || key === 'y')) { simRef.key(e); return; }
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1593,13 +2022,13 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (drawer.classList.contains('open')) return openDrawer(false);
     if (!$('#insp').hidden) return closeInspector(true);
-    if (cur.view === 'sim' && sim.visible) { sim.key(e); return; }
+    if (cur.view === 'sim' && simRef?.visible) { simRef.key(e); return; }
     return;
   }
   if (key === 'm' && !e.repeat) return openDrawer(!drawer.classList.contains('open'));
   if (drawer.classList.contains('open')) return;
-  if (cur.view === 'sim' && sim.visible) { sim.key(e); return; }
-  if (cur.view === 'p' && pe.visible) { pe.key(e); return; }
+  if (cur.view === 'sim' && simRef?.visible) { simRef.key(e); return; }
+  if (cur.view === 'p' && peRef?.visible) { peRef.key(e); return; }
   if (cur.view === 'ladezeit') { lz.key(e, $('#page')); return; }
   if (cur.view !== 'lesson' || !cur.lesson?.steps) return;
   const n = cur.lesson.steps.length;

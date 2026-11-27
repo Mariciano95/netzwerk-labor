@@ -2,6 +2,7 @@
    Netzwerk Labor · Netzwerk-Simulator: Geführter Lab-Runner (Lernmodus)
    Szenario, Aufgaben-Checkliste, Live-Auswertung & progressive Hinweise
    ========================================================================= */
+import { icon } from '../icons.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -54,6 +55,7 @@ export function createLabPanel(
 ) {
   let currentLab = null;
   let currentSaved = normalizeSavedProgress(null);
+  let currentOpts = { nextLab: null, lessonHref: null, lessonTitle: null };
   let lastEval = null;
   let hintIndex = 0;
 
@@ -85,13 +87,27 @@ export function createLabPanel(
         : 0;
     const evalTotalCount = hasEval ? Number(lastEval.totalCount) || totalChecks : totalChecks;
 
+    // Loop-Closing CTAs bei bestandenem Lab
+    const nextLab = currentOpts?.nextLab || null;
+    const nextCtaHtml = `
+      <div class="sim-lab-next-cta">
+        ${
+          nextLab && nextLab.id
+            ? `<a class="btn sm go" href="#/sim/lab/${esc(nextLab.id)}" title="${esc(nextLab.title || 'Nächstes Lab')}">Nächstes Lab ${icon('arrowR', 13)}</a>`
+            : ''
+        }
+        <a class="btn sm" href="#/pfad">${icon('path', 13)} Zum Lernpfad</a>
+      </div>
+    `;
+
     // Status-Banner (bestanden / Zwischenstand)
     let bannerHtml = '';
     if (hasEval && lastEval.passed) {
       bannerHtml = `
         <div class="sim-lab-banner is-passed" role="status">
-          <b>✓ Lab bestanden! ${score} / ${maxPoints} Punkte</b>
+          <b>${icon('check', 14)} Lab bestanden! ${score} / ${maxPoints} Punkte</b>
           <span>Alle ${passedCount} von ${evalTotalCount} Prüfungen erfolgreich abgeschlossen.</span>
+          ${nextCtaHtml}
         </div>
       `;
     } else if (hasEval && !lastEval.passed) {
@@ -104,8 +120,9 @@ export function createLabPanel(
     } else if (currentSaved.solved) {
       bannerHtml = `
         <div class="sim-lab-banner is-passed" role="status">
-          <b>✓ Bereits gelöst (${Math.min(maxPoints, Math.max(score, maxPoints))} / ${maxPoints} Punkte)</b>
+          <b>${icon('check', 14)} Bereits gelöst (${Math.min(maxPoints, Math.max(score, maxPoints))} / ${maxPoints} Punkte)</b>
           <span>Du kannst das Lab jederzeit erneut durchspielen und prüfen.</span>
+          ${nextCtaHtml}
         </div>
       `;
     }
@@ -121,6 +138,29 @@ export function createLabPanel(
                 `<button type="button" class="sim-lab-dev-chip" data-device-id="${esc(d.id)}" title="Gerät ${esc(d.name)} auswählen">${esc(d.name)}</button>`,
             )
             .join('')}
+        </div>
+      `
+      : '';
+
+    // Passende Lektionen (Verknüpfung zurück in die Theorie)
+    const relatedLessons = Array.isArray(lab.relatedLessons) ? lab.relatedLessons : [];
+    const lessonsHtml = relatedLessons.length
+      ? `
+        <div class="sim-lab-card">
+          <div class="sim-lab-sec-h">Passende Lektionen</div>
+          <div class="sim-lab-lessons" aria-label="Passende Lektionen zu diesem Lab">
+            ${relatedLessons
+              .map((lid) => {
+                const href =
+                  typeof currentOpts?.lessonHref === 'function'
+                    ? currentOpts.lessonHref(lid) || `#/l/${encodeURIComponent(lid)}/1`
+                    : `#/l/${encodeURIComponent(lid)}/1`;
+                const title =
+                  (typeof currentOpts?.lessonTitle === 'function' && currentOpts.lessonTitle(lid)) || lid;
+                return `<a class="sim-lab-lesson-chip" href="${esc(href)}" title="Lektion „${esc(title)}“ öffnen">${icon('learn', 12)} <span>${esc(title)}</span></a>`;
+              })
+              .join('')}
+          </div>
         </div>
       `
       : '';
@@ -147,7 +187,7 @@ export function createLabPanel(
       `
       : '';
 
-    // Prüfergebnisse (nach Auswertung mit ✓ / ✕ und Detail, davor Kriterien-Vorschau)
+    // Prüfergebnisse (nach Auswertung mit Check / X und Detail, davor Kriterien-Vorschau)
     const checkItems = hasEval && Array.isArray(lastEval.checks)
       ? lastEval.checks.map((c) => ({
           id: c.id,
@@ -172,10 +212,15 @@ export function createLabPanel(
             ${checkItems
               .map((c) => {
                 const cls = c.state === 'pass' ? 'is-pass' : c.state === 'fail' ? 'is-fail' : 'is-pending';
-                const icon = c.state === 'pass' ? '✓' : c.state === 'fail' ? '✕' : '○';
+                const checkIcon =
+                  c.state === 'pass'
+                    ? icon('check', 13)
+                    : c.state === 'fail'
+                      ? icon('x', 13)
+                      : icon('circle', 12);
                 return `
                   <div class="sim-lab-check ${cls}" data-check-id="${esc(c.id)}">
-                    <span class="sim-lab-check-icon" aria-hidden="true">${icon}</span>
+                    <span class="sim-lab-check-icon" aria-hidden="true">${checkIcon}</span>
                     <div class="sim-lab-check-body">
                       <div class="sim-lab-check-head">
                         <span class="sim-lab-check-label">${esc(c.label)}</span>
@@ -221,7 +266,7 @@ export function createLabPanel(
           <button type="button" class="btn sm sim-lab-hint-btn"${hasMoreHints ? '' : ' disabled'}>
             ${
               hasMoreHints
-                ? `Hinweis anzeigen (${nextHintNum}/${hints.length})`
+                ? `${icon('bulb', 13)} Hinweis anzeigen (${nextHintNum}/${hints.length})`
                 : `Alle Hinweise angezeigt (${hints.length}/${hints.length})`
             }
           </button>
@@ -232,8 +277,8 @@ export function createLabPanel(
     containerEl.innerHTML = `
       <div class="sim-lab" data-lab-id="${esc(lab.id)}">
         <div class="sim-lab-top">
-          <button type="button" class="btn sm sim-lab-exit" title="Zurück zur Lab-Übersicht">← Alle Labs</button>
-          <button type="button" class="btn sm sim-lab-reset" title="Start-Topologie dieses Labs wiederherstellen">Zurücksetzen</button>
+          <button type="button" class="btn sm sim-lab-exit" title="Zurück zur Lab-Übersicht">${icon('arrowL', 13)} Alle Labs</button>
+          <button type="button" class="btn sm sim-lab-reset" title="Start-Topologie dieses Labs wiederherstellen">${icon('replay', 13)} Zurücksetzen</button>
         </div>
 
         <div class="sim-lab-head">
@@ -243,7 +288,7 @@ export function createLabPanel(
             <span class="sim-lab-diff ${esc(difficultyClass(lab.difficulty))}">${esc(lab.difficulty || 'Mittel')}</span>
             ${
               lab.durationMin
-                ? `<span class="sim-lab-dur">⏱ ${esc(lab.durationMin)} Min</span>`
+                ? `<span class="sim-lab-dur">${icon('clock', 12)} ${esc(lab.durationMin)} Min</span>`
                 : ''
             }
           </div>
@@ -274,6 +319,7 @@ export function createLabPanel(
 
         ${checksHtml}
         ${hintsHtml}
+        ${lessonsHtml}
       </div>
     `;
 
@@ -324,10 +370,19 @@ export function createLabPanel(
   }
 
   return {
-    setLab(labDef, savedProgress) {
+    setLab(labDef, savedProgress, opts) {
       const isSameLab = Boolean(currentLab && labDef && currentLab.id === labDef.id);
       currentLab = labDef || null;
       currentSaved = normalizeSavedProgress(savedProgress);
+      if (opts && typeof opts === 'object') {
+        currentOpts = {
+          nextLab: opts.nextLab ?? null,
+          lessonHref: opts.lessonHref ?? currentOpts.lessonHref ?? null,
+          lessonTitle: opts.lessonTitle ?? currentOpts.lessonTitle ?? null,
+        };
+      } else if (!isSameLab) {
+        currentOpts = { nextLab: null, lessonHref: currentOpts.lessonHref ?? null, lessonTitle: currentOpts.lessonTitle ?? null };
+      }
       if (!isSameLab) {
         lastEval = null;
         hintIndex = 0;
@@ -358,6 +413,7 @@ export function createLabPanel(
     clear() {
       currentLab = null;
       currentSaved = normalizeSavedProgress(null);
+      currentOpts = { nextLab: null, lessonHref: currentOpts.lessonHref ?? null, lessonTitle: currentOpts.lessonTitle ?? null };
       lastEval = null;
       hintIndex = 0;
       render();

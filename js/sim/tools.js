@@ -3,6 +3,7 @@
    Subnetz-Rechner (+ VLSM/Binär), Routen-Tabellen-Diff & Fehleranalyse
    ========================================================================= */
 import { computeSubnetInfo, diffRouteTables } from './engine/index.js';
+import { icon } from '../icons.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -99,12 +100,13 @@ function formatTimeMs(ms) {
  *   getSelectedDeviceId?: () => string | null,
  *   onSelectDevice?: (deviceId: string) => void,
  *   onSelectLink?: (linkId: string) => void,
- *   onInspectPacket?: (packetId: string) => void
+ *   onInspectPacket?: (packetId: string) => void,
+ *   onTopologyMutated?: (info?: { snapBefore?: any, message?: string }) => void
  * }} callbacks
  */
 export function createToolsPanel(
   containerEl,
-  { getSim, getSelectedDeviceId, onSelectDevice, onSelectLink, onInspectPacket } = {},
+  { getSim, getSelectedDeviceId, onSelectDevice, onSelectLink, onInspectPacket, onTopologyMutated } = {},
 ) {
   let activeSubtab = 'subnet'; // 'subnet' | 'routediff' | 'diagnose'
   let subnetInput = '192.168.10.42/26';
@@ -112,6 +114,7 @@ export function createToolsPanel(
   let vlsmCount = 0; // 0 | 2 | 4 | 8
   let diffDeviceId = '';
   let baselineSource = 'manual'; // 'manual' | snapshotId
+  let drillFeedback = '';
   const baselines = new Map(); // deviceId -> { timeMs, label, routes }
   const snapshotRoutes = new Map(); // `${snapshotId}::${deviceId}` -> routes
 
@@ -433,13 +436,205 @@ export function createToolsPanel(
     `;
   }
 
+  const INFRA_TYPES = new Set(['switch', 'l3switch', 'router', 'firewall']);
+
+  function cloneTopo(topo) {
+    return typeof structuredClone === 'function' ? structuredClone(topo) : JSON.parse(JSON.stringify(topo));
+  }
+
+  function hasLinkFaults(link) {
+    const f = link?.faults;
+    if (!f) return false;
+    return Boolean(
+      f.cableCut ||
+      f.latencyMs !== undefined ||
+      f.jitterMs ||
+      f.lossPct ||
+      f.bandwidthMbps ||
+      (f.mtu && f.mtu !== 1500),
+    );
+  }
+
+  function describeLink(topo, link) {
+    const devA = (topo?.devices || []).find((d) => d.id === link.a.deviceId);
+    const devB = (topo?.devices || []).find((d) => d.id === link.b.deviceId);
+    const ifA = devA?.interfaces?.find((i) => i.id === link.a.ifaceId);
+    const ifB = devB?.interfaces?.find((i) => i.id === link.b.ifaceId);
+    return `${devA?.name || link.a.deviceId}:${ifA?.name || link.a.ifaceId} ↔ ${devB?.name || link.b.deviceId}:${ifB?.name || link.b.ifaceId}`;
+  }
+
+  function pickDrillLink(topo, { preferCore = true } = {}) {
+    const devs = new Map((topo?.devices || []).map((d) => [d.id, d]));
+    const dataLinks = (topo?.links || []).filter((l) => l.cableType !== 'console');
+    if (!dataLinks.length) return null;
+    const isActive = (l) => {
+      const a = devs.get(l.a.deviceId);
+      const b = devs.get(l.b.deviceId);
+      return Boolean(l.up && !l.faults?.cableCut && a?.powered !== false && b?.powered !== false);
+    };
+    const isCore = (l) => {
+      const a = devs.get(l.a.deviceId);
+      const b = devs.get(l.b.deviceId);
+      return Boolean(a && b && INFRA_TYPES.has(a.type) && INFRA_TYPES.has(b.type));
+    };
+    const touchesInfra = (l) => {
+      const a = devs.get(l.a.deviceId);
+      const b = devs.get(l.b.deviceId);
+      return Boolean((a && INFRA_TYPES.has(a.type)) || (b && INFRA_TYPES.has(b.type)));
+    };
+    if (preferCore) {
+      return (
+        dataLinks.find((l) => isActive(l) && isCore(l)) ||
+        dataLinks.find((l) => isActive(l) && touchesInfra(l)) ||
+        dataLinks.find((l) => isActive(l)) ||
+        dataLinks[0]
+      );
+    }
+    return (
+      dataLinks.find((l) => isActive(l) && touchesInfra(l)) ||
+      dataLinks.find((l) => isActive(l)) ||
+      dataLinks[0]
+    );
+  }
+
+  function pickPowerTarget(topo) {
+    const devs = topo?.devices || [];
+    return (
+      devs.find((d) => (d.type === 'switch' || d.type === 'l3switch') && d.powered !== false) ||
+      devs.find((d) => (d.type === 'router' || d.type === 'firewall') && d.powered !== false) ||
+      devs.find((d) => d.powered !== false) ||
+      null
+    );
+  }
+
+  function runDrill(kind) {
+    const sim = typeof getSim === 'function' ? getSim() : null;
+    const topo = sim?.getTopology?.();
+    if (!sim || !topo) return;
+
+    const snapBefore = cloneTopo(topo);
+    let msg = '';
+    let mutated = false;
+
+    if (kind === 'cable-cut') {
+      const link = pickDrillLink(topo, { preferCore: true });
+      if (!link || typeof sim.setLinkFaults !== 'function') {
+        drillFeedback = 'Kein passendes Datenkabel für einen Kabelbruch gefunden.';
+        renderFull();
+        return;
+      }
+      const res = sim.setLinkFaults(link.id, { ...(link.faults || {}), cableCut: true });
+      if (res?.ok !== false) {
+        mutated = true;
+        msg = `Drill aktiv: Kabelbruch auf ${describeLink(topo, link)} ausgelöst.`;
+      }
+    } else if (kind === 'power-off') {
+      const dev = pickPowerTarget(topo);
+      if (!dev || typeof sim.setDevicePower !== 'function') {
+        drillFeedback = 'Kein eingeschalteter Switch oder Router zum Abschalten gefunden.';
+        renderFull();
+        return;
+      }
+      const res = sim.setDevicePower(dev.id, false);
+      if (res?.ok !== false) {
+        mutated = true;
+        msg = `Drill aktiv: ${dev.name} stromlos geschaltet — prüfe Links & Ausfalldiagnose.`;
+      }
+    } else if (kind === 'loss-30') {
+      const link = pickDrillLink(topo, { preferCore: false });
+      if (!link || typeof sim.setLinkFaults !== 'function') {
+        drillFeedback = 'Kein aktives Datenkabel für Paketverlust gefunden.';
+        renderFull();
+        return;
+      }
+      const res = sim.setLinkFaults(link.id, { ...(link.faults || {}), lossPct: 30 });
+      if (res?.ok !== false) {
+        mutated = true;
+        msg = `Drill aktiv: 30 % Paketverlust auf ${describeLink(topo, link)} eingestellt.`;
+      }
+    } else if (kind === 'mtu-576') {
+      const link = pickDrillLink(topo, { preferCore: false });
+      if (!link || typeof sim.setLinkFaults !== 'function') {
+        drillFeedback = 'Kein aktives Datenkabel für MTU-Begrenzung gefunden.';
+        renderFull();
+        return;
+      }
+      const res = sim.setLinkFaults(link.id, { ...(link.faults || {}), mtu: 576 });
+      if (res?.ok !== false) {
+        mutated = true;
+        msg = `Drill aktiv: MTU 576 B auf ${describeLink(topo, link)} gesetzt.`;
+      }
+    } else if (kind === 'clear-all') {
+      let restoredDevs = 0;
+      let clearedLinks = 0;
+      if (typeof sim.setDevicePower === 'function') {
+        for (const d of topo.devices || []) {
+          if (d.powered === false) {
+            sim.setDevicePower(d.id, true);
+            restoredDevs += 1;
+          }
+        }
+      }
+      if (typeof sim.setLinkFaults === 'function') {
+        for (const l of topo.links || []) {
+          if (hasLinkFaults(l)) {
+            sim.setLinkFaults(l.id, {});
+            clearedLinks += 1;
+          }
+        }
+      }
+      if (restoredDevs > 0 || clearedLinks > 0) {
+        mutated = true;
+        msg = `Alle Störungen aufgehoben (${restoredDevs} Gerät${restoredDevs === 1 ? '' : 'e'} eingeschaltet, ${clearedLinks} Link${clearedLinks === 1 ? '' : 's'} bereinigt).`;
+      } else {
+        drillFeedback = 'Keine aktiven Störungen oder stromlosen Geräte vorhanden.';
+        renderFull();
+        return;
+      }
+    }
+
+    if (mutated) {
+      drillFeedback = msg;
+      if (typeof onTopologyMutated === 'function') {
+        onTopologyMutated({ snapBefore, message: msg });
+      } else {
+        renderFull();
+      }
+    }
+  }
+
   function renderDiagnoseTab(diagnoses) {
+    const sim = typeof getSim === 'function' ? getSim() : null;
+    const topo = sim?.getTopology?.() || { devices: [], links: [] };
+    const hasLinks = (topo.links || []).some((l) => l.cableType !== 'console');
+    const hasPowerTarget = Boolean(pickPowerTarget(topo));
+    const hasActiveDisruptions =
+      (topo.devices || []).some((d) => d.powered === false) ||
+      (topo.links || []).some((l) => hasLinkFaults(l));
+
     const countText =
       diagnoses.length === 0
         ? 'Keine Fehler erkannt'
         : diagnoses.length === 1
           ? '1 Problem erkannt'
           : `${diagnoses.length} Probleme erkannt`;
+
+    const drillBarHtml = `
+      <div class="sim-drill-bar" role="region" aria-label="Absichtlich kaputt machen (Fehlersuche üben)">
+        <div class="sim-drill-head">
+          <b>${icon('alert', 13)} Absichtlich kaputt machen (Fehlersuche üben)</b>
+          <span>1-Klick-Störung in der aktiven Topologie auslösen</span>
+        </div>
+        <div class="sim-drill-btns">
+          <button type="button" class="btn sm sim-drill-btn" data-drill="cable-cut"${hasLinks ? '' : ' disabled'}>Kabelbruch</button>
+          <button type="button" class="btn sm sim-drill-btn" data-drill="power-off"${hasPowerTarget ? '' : ' disabled'}>Switch stromlos</button>
+          <button type="button" class="btn sm sim-drill-btn" data-drill="loss-30"${hasLinks ? '' : ' disabled'}>30 % Paketverlust</button>
+          <button type="button" class="btn sm sim-drill-btn" data-drill="mtu-576"${hasLinks ? '' : ' disabled'}>MTU 576 B</button>
+          <button type="button" class="btn sm sim-drill-reset" data-drill="clear-all"${hasActiveDisruptions ? '' : ' disabled'}>${icon('replay', 12)} Alle Störungen aufheben</button>
+        </div>
+        ${drillFeedback ? `<div class="sim-drill-msg" role="status">${esc(drillFeedback)}</div>` : ''}
+      </div>
+    `;
 
     const cardsHtml = diagnoses.length
       ? `<div class="sim-diag-list">
@@ -487,11 +682,12 @@ export function createToolsPanel(
         <div class="sim-tools-ok-card">
           <b>Alles im grünen Bereich</b><br>
           Keine blockierten Pakete, Kabelbrüche, ACL-Sperren oder Konfigurationsfehler erkannt.
-          Starte z. B. einen Ping oder injiziere eine Störung, um die Ursachenanalyse live zu beobachten.
+          Starte z. B. einen Ping oder löse oben eine 1-Klick-Störung aus, um die Ursachenanalyse live zu beobachten.
         </div>
       `;
 
     return `
+      ${drillBarHtml}
       <div class="sim-tools-diag-bar">
         <span class="sim-tools-diag-count${diagnoses.length ? ' has-err' : ''}">${esc(countText)}</span>
         <button type="button" class="btn sm" id="simToolsDiagRefresh">Neu prüfen</button>
@@ -565,6 +761,12 @@ export function createToolsPanel(
     } else if (activeSubtab === 'diagnose') {
       const refBtn = containerEl.querySelector('#simToolsDiagRefresh');
       if (refBtn) refBtn.addEventListener('click', () => renderFull());
+
+      containerEl.querySelectorAll('[data-drill]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          runDrill(btn.dataset.drill);
+        });
+      });
 
       containerEl.querySelectorAll('[data-jump-dev]').forEach((btn) => {
         btn.addEventListener('click', () => {

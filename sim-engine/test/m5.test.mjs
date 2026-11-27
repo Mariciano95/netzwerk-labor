@@ -21,10 +21,11 @@ function getStarter(id) {
 }
 
 test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () => {
-  assert.equal(LABS.length, 5);
+  assert.equal(LABS.length, 6);
   assert.deepEqual(
     LABS.map((l) => l.id),
     [
+      'lab-rack-layer1',
       'lab-subnetting',
       'lab-vlan-trunk',
       'lab-intervlan',
@@ -32,6 +33,8 @@ test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () =
       'lab-ospf-acl',
     ]
   );
+
+  assert.equal(getLabById('lab-rack-layer1')?.initialView, 'rack');
 
   for (const lab of LABS) {
     assert.equal(getLabById(lab.id)?.id, lab.id);
@@ -50,12 +53,115 @@ test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () =
   }
 
   assert.equal(getLabById('does-not-exist'), undefined);
+  assert.ok(getLabsForLesson('geraete').some((l) => l.id === 'lab-rack-layer1'));
+  assert.ok(getLabsForLesson('kabel').some((l) => l.id === 'lab-rack-layer1'));
+  assert.ok(getLabsForLesson('cli').some((l) => l.id === 'lab-rack-layer1'));
   assert.ok(getLabsForLesson('subnetting').some((l) => l.id === 'lab-subnetting'));
   assert.ok(getLabsForLesson('vlans').some((l) => l.id === 'lab-vlan-trunk'));
   assert.ok(getLabsForLesson('roas').some((l) => l.id === 'lab-intervlan'));
   assert.ok(getLabsForLesson('dhcp').some((l) => l.id === 'lab-dhcp-nat'));
   assert.ok(getLabsForLesson('ospf').some((l) => l.id === 'lab-ospf-acl'));
   assert.ok(getLabsForLesson('acl').some((l) => l.id === 'lab-ospf-acl'));
+});
+
+test('M5 Lab 0 (lab-rack-layer1): starts at 0/100, passes 100/100 after Layer-1/PDU/Fiber/CLI fixes without mutating live sim', () => {
+  const lab = getLabById('lab-rack-layer1');
+  assert.ok(lab);
+  assert.equal(lab.initialView, 'rack');
+  assert.equal(lab.tasks.length, 4);
+  assert.equal(lab.hints.length, 4);
+
+  const sim = createSimulation(cloneTopology(lab.startTopology));
+  const topo = sim.getTopology();
+  assert.deepEqual(topo.devices.find((d) => d.id === 'sw-1')?.rack, { rackId: 'rack-1', u: 1, heightU: 1 });
+  assert.deepEqual(topo.devices.find((d) => d.id === 'r-1')?.rack, { rackId: 'rack-1', u: 3, heightU: 1 });
+  assert.deepEqual(topo.devices.find((d) => d.id === 'srv-1')?.rack, { rackId: 'rack-1', u: 5, heightU: 2 });
+  // Out-of-band RS-232 console cable PC1:rs232 <-> R1:con0 works even while SW1 is off and R1:eth0 is down
+  assert.equal(sim.getConsoleTarget('pc-1')?.targetDeviceId, 'r-1');
+
+  const initialLogLen = sim.getEventLog().length;
+  const initialTime = sim.getTime();
+
+  const before = evaluateLab(sim, lab.id);
+  assert.equal(before.passed, false);
+  assert.equal(before.score, 0, `Expected initial score 0, got ${before.score}`);
+  assert.equal(before.passedCount, 0);
+  // Isolation check: evaluating MUST NOT mutate live sim event log or clock
+  assert.equal(sim.getEventLog().length, initialLogLen);
+  assert.equal(sim.getTime(), initialTime);
+
+  // Step 1: Power on SW1 (PDU / PSU)
+  assert.equal(sim.setDevicePower('sw-1', true).ok, true);
+  const afterPower = evaluateLab(sim, lab.id);
+  assert.equal(afterPower.passed, false);
+  assert.equal(afterPower.score, 20);
+  assert.equal(afterPower.checks.find((c) => c.id === 'sw1-powered')?.passed, true);
+
+  // Step 2: Repair fiber uplink cable cut (SW1:sfp0 <-> Server1:sfp0)
+  assert.equal(sim.setLinkFaults('link-3', { cableCut: false }).ok, true);
+  const afterFiber = evaluateLab(sim, lab.id);
+  assert.equal(afterFiber.passed, false);
+  assert.equal(afterFiber.score, 60);
+  assert.equal(afterFiber.checks.find((c) => c.id === 'fiber-uplink-healthy')?.passed, true);
+  assert.equal(afterFiber.checks.find((c) => c.id === 'ping-pc1-srv1')?.passed, true);
+
+  // Step 3: Bring up R1:eth0 via CLI (as reachable over RS-232 console)
+  const cliRes = sim.execCli('r-1', 'set interface eth0 up');
+  assert.equal(cliRes.ok, true, `CLI failed: ${JSON.stringify(cliRes)}`);
+
+  const logLenAfterFix = sim.getEventLog().length;
+  const timeAfterFix = sim.getTime();
+  const after = evaluateLab(sim, lab.id);
+  assert.equal(after.passed, true, `Failed checks: ${JSON.stringify(after.checks.filter((c) => !c.passed))}`);
+  assert.equal(after.score, 100);
+  assert.equal(after.passedCount, after.totalCount);
+  assert.equal(sim.getEventLog().length, logLenAfterFix, 'evaluateLab must not pollute live event log');
+  assert.equal(sim.getTime(), timeAfterFix, 'evaluateLab must not advance live sim clock');
+});
+
+test('M5 Layer-1 LabCheckKinds: console-connected and link-healthy edge cases', () => {
+  const baseLab = getLabById('lab-rack-layer1');
+  const sim = createSimulation(cloneTopology(baseLab.startTopology));
+
+  const tempLab = {
+    ...baseLab,
+    id: '__test-layer1-checks',
+    checks: [
+      {
+        id: 'con-ok',
+        label: 'Konsole PC1 -> R1 aktiv',
+        points: 50,
+        kind: 'console-connected',
+        params: { fromDeviceId: 'pc-1', targetDeviceId: 'r-1' },
+      },
+      {
+        id: 'link-by-id',
+        label: 'Link-1 aktiv',
+        points: 50,
+        kind: 'link-healthy',
+        params: { linkId: 'link-1', cableType: 'straight' },
+      },
+    ],
+  };
+
+  LABS.push(tempLab);
+  try {
+    const okRes = evaluateLab(sim, tempLab.id);
+    assert.equal(okRes.passed, true);
+    assert.equal(okRes.score, 100);
+
+    // Cut console link & disable link-1 -> both checks must fail cleanly
+    assert.equal(sim.setLinkFaults('link-4', { cableCut: true }).ok, true);
+    assert.equal(sim.setLinkUp('link-1', false), true);
+    const failRes = evaluateLab(sim, tempLab.id);
+    assert.equal(failRes.passed, false);
+    assert.equal(failRes.score, 0);
+    assert.equal(failRes.checks[0].passed, false);
+    assert.equal(failRes.checks[1].passed, false);
+  } finally {
+    const idx = LABS.findIndex((l) => l.id === tempLab.id);
+    if (idx >= 0) LABS.splice(idx, 1);
+  }
 });
 
 test('M5 Lab 1 (lab-subnetting): fails initially, passes after fix without mutating live sim', () => {

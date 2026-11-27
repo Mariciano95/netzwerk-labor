@@ -30,6 +30,7 @@ import { createPacketInspector, downloadPcapBytes } from './inspector.js';
 import { createRackView } from './rack.js';
 import { createToolsPanel } from './tools.js';
 import { createLabPanel } from './labs.js';
+import { icon } from '../icons.js';
 
 const STORAGE_KEY = 'netzwerk-labor-sim';
 const MAX_UNDO = 50;
@@ -142,14 +143,14 @@ function vlanPillHtml(vlanId, extra = '') {
 }
 
 const IC = {
-  play: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>',
-  pause: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
-  step: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z"/><rect x="17" y="5" width="3" height="14" rx="1"/></svg>',
-  reset: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
-  select: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-6 1.5L10.5 20z"/></svg>',
-  cable: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/><path d="M7 17c4-4 6-6 10-10"/></svg>',
-  undo: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
-  redo: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>',
+  play: icon('play', 13),
+  pause: icon('pause', 13),
+  step: '<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>',
+  reset: icon('replay', 13),
+  select: '<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-6 1.5L10.5 20z"/></svg>',
+  cable: '<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/><path d="M7 17c4-4 6-6 10-10"/></svg>',
+  undo: '<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  redo: '<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>',
 };
 
 const ACTION_LABELS = {
@@ -329,13 +330,13 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           </div>
           <div class="sim-editor-bar">
             <div class="pe-seg sim-view-seg" role="group" aria-label="Ansicht">
-              <button type="button" id="simViewLogical" class="on" title="Logische 2D-Topologie">Logisch</button><button type="button" id="simViewRack" title="Physischer 19-Zoll-Rack-Planer">Physisch (19"-Rack)</button>
+              <button type="button" id="simViewLogical" class="on" aria-pressed="true" title="Logische 2D-Topologie">Logisch</button><button type="button" id="simViewRack" aria-pressed="false" title="Physischer 19-Zoll-Rack-Planer">Physisch (19"-Rack)</button>
             </div>
             <div class="pe-seg" role="group" aria-label="Werkzeug">
-              <button type="button" id="simToolSelect" class="on" title="Geräte auswählen und verschieben">${IC.select} Auswählen</button><button type="button" id="simToolCable" title="Geräte per Kabel verbinden (C)">${IC.cable} Kabel</button>
+              <button type="button" id="simToolSelect" class="on" aria-pressed="true" title="Geräte auswählen und verschieben">${IC.select} Auswählen</button><button type="button" id="simToolCable" aria-pressed="false" title="Geräte per Kabel verbinden (C)">${IC.cable} Kabel</button>
             </div>
             <div class="sim-cable-picker-wrap" id="simCablePickerWrap" hidden>
-              <span class="sim-cable-dot" id="simCableDot" style="background:#5b7fa6" aria-hidden="true"></span>
+              <span class="sim-cable-dot" id="simCableDot" style="background:#2563eb" aria-hidden="true"></span>
               <select class="sim-select sim-cable-picker" id="simCableTypePick" aria-label="Kabeltyp wählen">
                 <option value="auto">Auto</option>
                 <option value="straight">Patch (RJ-45)</option>
@@ -368,22 +369,22 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           </div>
           <div class="sim-toolbar" role="region" aria-label="Simulationssteuerung">
             <div class="pe-seg sim-seg" role="group" aria-label="Simulationsmodus">
-              <button type="button" id="simModeRt" class="on">Echtzeit</button><button type="button" id="simModeStep">Einzelschritt</button>
+              <button type="button" id="simModeRt" class="on" aria-pressed="true">Echtzeit</button><button type="button" id="simModeStep" aria-pressed="false">Einzelschritt</button>
             </div>
-            <button type="button" class="btn sm go" id="simPlayBtn" title="Abspielen / Pause (Leertaste)">${IC.pause}<span>Pause</span></button>
+            <button type="button" class="btn sm go" id="simPlayBtn" aria-pressed="true" title="Abspielen / Pause (Leertaste)">${IC.pause}<span>Pause</span></button>
             <button type="button" class="btn sm" id="simStepBtn" title="Nächstes diskretes Ereignis ausführen (.)">${IC.step}<span>Schritt</span></button>
             <button type="button" class="btn sm" id="simSpeedBtn" title="Simulationsgeschwindigkeit">1×</button>
             <span class="sim-clock" id="simClock" aria-label="Simulationszeit">t = 0 ms</span>
             <span class="sim-queue-badge idle" id="simQueueBadge" title="Ausstehende Ereignisse in der Warteschlange">0 Events</span>
-            <button type="button" class="btn sm" id="simResetRt" title="Laufzeit zurücksetzen (Uhr, ARP/MAC-Tabellen, Protokoll)">${IC.reset}</button>
+            <button type="button" class="btn sm" id="simResetRt" aria-label="Laufzeit zurücksetzen" title="Laufzeit zurücksetzen (Uhr, ARP/MAC-Tabellen, Protokoll)">${IC.reset}</button>
           </div>
         </div>
 
         <div class="sim-rack-wrap" id="simRackWrap" hidden></div>
 
-        <div class="sim-timeline-bar" id="simTimelineBar" role="region" aria-label="Zeitstrahl und Snapshots">
+        <div class="sim-timeline-bar" id="simTimelineBar" role="region" aria-label="Zeitstrahl und Snapshots" hidden>
           <div class="sim-timeline-row">
-            <button type="button" class="btn sm" id="simRewindBtn" title="Einen Checkpoint zurückspulen" disabled>⏮ Zurück</button>
+            <button type="button" class="btn sm" id="simRewindBtn" title="Einen Checkpoint zurückspulen" disabled>${icon('arrowL', 13)} Zurück</button>
             <input type="range" class="sim-timeline-slider" id="simTimelineSlider" min="0" max="0" value="0" step="1" aria-label="Simulations-Zeitstrahl" disabled>
             <span class="sim-timeline-meta" id="simTimelineMeta">t = 0 ms · 0 Checkpoints</span>
             <button type="button" class="btn sm" id="simAddSnapBtn" title="Manuellen Snapshot für Zeitreise &amp; Routen-Diff erstellen">+ Snapshot</button>
@@ -509,7 +510,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (simMode === 'realtime') {
       playing = true;
       updatePlaybackUi();
-      ensureClockLoop();
+      ensureClockRunning();
       if (hintRealtime) setCanvasHint(hintRealtime, 2400);
     } else if (hintStep) {
       setCanvasHint(hintStep, 0);
@@ -547,26 +548,32 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   function renderCanvas() {
     const topo = sim.getTopology();
     const meta = collectCanvasMeta(topo);
-    canvas.render(topo, selection, meta);
     if (activeView === 'rack') {
       rackView.render(topo, selection, {
         stpStates: Object.fromEntries(meta.stpStates),
         lagGroups: Object.fromEntries(meta.lagGroups),
         activeLinkIds: activeLinkFlashIds,
       });
+    } else {
+      canvas.render(topo, selection, meta);
     }
   }
 
   function flashActiveLink(linkId) {
     if (!linkId) return;
     activeLinkFlashIds.add(linkId);
+    if (activeView === 'rack' && !view.hidden) {
+      rackView.updateTraffic?.(activeLinkFlashIds);
+    }
     clearTimeout(activeLinkTimers.get(linkId));
     activeLinkTimers.set(
       linkId,
       setTimeout(() => {
         activeLinkFlashIds.delete(linkId);
         activeLinkTimers.delete(linkId);
-        if (activeView === 'rack' && !view.hidden) renderCanvas();
+        if (activeView === 'rack' && !view.hidden) {
+          rackView.updateTraffic?.(activeLinkFlashIds);
+        }
       }, 650),
     );
   }
@@ -678,11 +685,38 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     }
   }
 
+  function findNextLab(lab) {
+    if (!lab || !Array.isArray(LABS)) return null;
+    const idx = LABS.findIndex((l) => l.id === lab.id);
+    return idx >= 0 && idx + 1 < LABS.length ? LABS[idx + 1] : null;
+  }
+
+  function labPanelOpts(lab) {
+    return {
+      nextLab: findNextLab(lab),
+      lessonHref,
+      lessonTitle,
+    };
+  }
+
+  function syncLabModeUi() {
+    const inLab = Boolean(activeLab);
+    view.classList.toggle('sim-lab-mode', inLab);
+    for (const sel of ['#simPresetPick', '#simClearCanvas', '#simImportJson', '#simSaveSnap']) {
+      const el = $(sel, view);
+      if (el) el.hidden = inLab;
+    }
+  }
+
   function exitLabMode() {
     clearTimeout(autosaveTimer);
     autosaveTimer = 0;
-    if (!activeLab && $('#simTabLab', view).hidden) return;
+    if (!activeLab && $('#simTabLab', view).hidden) {
+      syncLabModeUi();
+      return;
+    }
     activeLab = null;
+    syncLabModeUi();
     $('#simTabLab', view).hidden = true;
     labPanel.clear();
     if (activeTab === 'lab') setActiveTab('config');
@@ -713,7 +747,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       };
       store.labs[activeLab.id] = nextProgress;
       writeStore(store);
-      labPanel.setLab(activeLab, nextProgress);
+      labPanel.setLab(activeLab, nextProgress, labPanelOpts(activeLab));
       labPanel.showEvaluation(res);
       onProgressChange?.();
       if (nowSolved) {
@@ -726,7 +760,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     onResetLab() {
       if (!activeLab) return;
       applyTopologySnapshot(clone(activeLab.startTopology), { refit: true, clearHistory: true });
-      labPanel.setLab(activeLab, store.labs[activeLab.id] || null);
+      labPanel.setLab(activeLab, store.labs[activeLab.id] || null, labPanelOpts(activeLab));
       setCanvasHint(`Lab „${activeLab.title}“ auf den Ausgangszustand zurückgesetzt.`, 2600);
     },
     onSelectDevice(devId) {
@@ -878,6 +912,12 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     onInspectPacket(packetId) {
       openPacketInspector(packetId);
     },
+    onTopologyMutated(info) {
+      if (info?.snapBefore) commitUndoSnapshot(info.snapBefore);
+      afterTopologyChange({ refit: false });
+      ensureClockRunning();
+      if (info?.message) setCanvasHint(info.message, 3200);
+    },
   });
 
   const canvas = createCanvas(canvasWrap, {
@@ -936,7 +976,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         if (simMode === 'realtime') {
           playing = true;
           updatePlaybackUi();
-          ensureClockLoop();
+          ensureClockRunning();
         } else {
           setCanvasHint(`${sim.getPendingCount()} Ereignis(se) bereit — klicke „Schritt“ oder drücke [.]`, 3500);
         }
@@ -981,7 +1021,9 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     sim.on((evt) => {
       if (!evt) return;
       if (evt.kind === 'packet:tx') {
-        canvas.animatePacket(evt);
+        if (activeView === 'logical') {
+          canvas.animatePacket(evt);
+        }
         flashActiveLink(evt.linkId);
         eventFeed.push(evt);
         if (eventFeed.length > MAX_LOG) eventFeed.shift();
@@ -989,14 +1031,15 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         eventFeed.push(evt);
         if (eventFeed.length > MAX_LOG) eventFeed.shift();
         if (
-          evt.action === 'dropped' ||
-          evt.action === 'ttl-exceeded' ||
-          evt.action === 'unreachable' ||
-          evt.action === 'stp-blocked' ||
-          evt.action === 'vlan-dropped' ||
-          evt.action === 'acl-denied' ||
-          evt.action === 'fault-dropped' ||
-          evt.action === 'mtu-dropped'
+          activeView === 'logical' &&
+          (evt.action === 'dropped' ||
+            evt.action === 'ttl-exceeded' ||
+            evt.action === 'unreachable' ||
+            evt.action === 'stp-blocked' ||
+            evt.action === 'vlan-dropped' ||
+            evt.action === 'acl-denied' ||
+            evt.action === 'fault-dropped' ||
+            evt.action === 'mtu-dropped')
         ) {
           const short = evt.action === 'ttl-exceeded'
             ? 'TTL = 0'
@@ -1055,6 +1098,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       } else if (evt.kind === 'cli:output') {
         terminal.appendOutput(evt.deviceId, evt.lines);
       }
+      if (sim.getPendingCount() > 0) ensureClockRunning();
       queueUiRefresh();
     });
   }
@@ -1069,7 +1113,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       updateLogBadge();
       updateToolsBadge();
       renderTimelineBar();
-      if (activeView === 'rack') renderCanvas();
+      if (activeView === 'rack') rackView.updateTraffic?.(activeLinkFlashIds);
       if (activeTab === 'log') renderLogPanel();
       if (activeTab === 'tools') toolsPanel.render();
     });
@@ -1162,6 +1206,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     updateLogBadge();
     updateToolsBadge();
     renderTimelineBar();
+    ensureClockRunning();
     scheduleAutosave();
   }
 
@@ -1177,6 +1222,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     updateClockUi();
     updateToolsBadge();
     renderTimelineBar();
+    ensureClockRunning();
     scheduleAutosave();
   }
 
@@ -1191,13 +1237,20 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   }
 
   function updatePlaybackUi() {
-    $('#simModeRt', view).classList.toggle('on', simMode === 'realtime');
-    $('#simModeStep', view).classList.toggle('on', simMode === 'step');
+    const isRt = simMode === 'realtime';
+    const isRunning = playing && isRt;
+    const rtBtn = $('#simModeRt', view);
+    const stepBtn = $('#simModeStep', view);
+    rtBtn.classList.toggle('on', isRt);
+    rtBtn.setAttribute('aria-pressed', String(isRt));
+    stepBtn.classList.toggle('on', !isRt);
+    stepBtn.setAttribute('aria-pressed', String(!isRt));
     const playBtn = $('#simPlayBtn', view);
-    playBtn.innerHTML = playing && simMode === 'realtime'
+    playBtn.innerHTML = isRunning
       ? `${IC.pause}<span>Pause</span>`
       : `${IC.play}<span>Start</span>`;
-    playBtn.classList.toggle('go', !playing || simMode === 'step');
+    playBtn.classList.toggle('go', !isRunning);
+    playBtn.setAttribute('aria-pressed', String(isRunning));
     $('#simSpeedBtn', view).textContent = `${speed}×`;
     canvas.setSpeed(speed);
   }
@@ -1210,8 +1263,9 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     lastFrameMs = 0;
   }
 
-  function ensureClockLoop() {
+  function ensureClockRunning() {
     if (view.hidden || document.hidden || simMode !== 'realtime' || !playing) return;
+    if (sim.getPendingCount() <= 0) return;
     if (!clockRaf) {
       lastFrameMs = performance.now();
       clockRaf = requestAnimationFrame(clockTick);
@@ -1221,14 +1275,20 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   function clockTick(now) {
     clockRaf = 0;
     if (view.hidden || document.hidden || simMode !== 'realtime' || !playing) return;
+    if (sim.getPendingCount() <= 0) {
+      lastFrameMs = 0;
+      return;
+    }
     const dtReal = Math.min(60, Math.max(0, now - (lastFrameMs || now)));
     lastFrameMs = now;
-    if (sim.getPendingCount() > 0) {
-      const dtSim = Math.max(0.5, dtReal * SIM_MS_PER_REAL_MS * speed);
-      sim.tick(dtSim);
-      updateClockUi();
+    const dtSim = Math.max(0.5, dtReal * SIM_MS_PER_REAL_MS * speed);
+    sim.tick(dtSim);
+    updateClockUi();
+    if (sim.getPendingCount() > 0 && !view.hidden && !document.hidden && simMode === 'realtime' && playing) {
+      clockRaf = requestAnimationFrame(clockTick);
+    } else {
+      lastFrameMs = 0;
     }
-    clockRaf = requestAnimationFrame(clockTick);
   }
 
   function executeSingleStep() {
@@ -1254,7 +1314,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (document.hidden) {
       stopClockLoop();
     } else if (!view.hidden && simMode === 'realtime' && playing) {
-      ensureClockLoop();
+      ensureClockRunning();
     }
   });
 
@@ -1316,17 +1376,26 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
   function setToolMode(nextMode) {
     canvas.setMode(nextMode);
-    $('#simToolSelect', view).classList.toggle('on', nextMode === 'select');
-    $('#simToolCable', view).classList.toggle('on', nextMode === 'cable');
-    $('#simCablePickerWrap', view).hidden = nextMode !== 'cable';
+    const isSelect = nextMode === 'select';
+    const selBtn = $('#simToolSelect', view);
+    const cabBtn = $('#simToolCable', view);
+    selBtn.classList.toggle('on', isSelect);
+    selBtn.setAttribute('aria-pressed', String(isSelect));
+    cabBtn.classList.toggle('on', !isSelect);
+    cabBtn.setAttribute('aria-pressed', String(!isSelect));
+    $('#simCablePickerWrap', view).hidden = isSelect;
     syncPaletteSelection();
   }
 
   function setActiveView(nextView) {
     activeView = nextView === 'rack' ? 'rack' : 'logical';
     const isRack = activeView === 'rack';
-    $('#simViewLogical', view).classList.toggle('on', !isRack);
-    $('#simViewRack', view).classList.toggle('on', isRack);
+    const logBtn = $('#simViewLogical', view);
+    const rackBtn = $('#simViewRack', view);
+    logBtn.classList.toggle('on', !isRack);
+    logBtn.setAttribute('aria-pressed', String(!isRack));
+    rackBtn.classList.toggle('on', isRack);
+    rackBtn.setAttribute('aria-pressed', String(isRack));
     $('#simCanvasWrap', view).hidden = isRack;
     $('#simPalette', view).hidden = isRack;
     $('#simRackWrap', view).hidden = !isRack;
@@ -1362,6 +1431,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   }
 
   function renderTimelineBar() {
+    const timelineBar = $('#simTimelineBar', view);
     const slider = $('#simTimelineSlider', view);
     const metaEl = $('#simTimelineMeta', view);
     const rewindBtn = $('#simRewindBtn', view);
@@ -1372,6 +1442,11 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     const info = sim.getTimelineInfo?.() || { minMs: 0, maxMs: 0, currentMs: sim.getTime(), checkpoints: [] };
     const cps = Array.isArray(info.checkpoints) ? info.checkpoints : [];
     const curMs = Number(info.currentMs ?? sim.getTime()) || 0;
+    const manualSnaps = (sim.getSnapshots?.() || []).filter((s) => !s.auto);
+
+    if (timelineBar) {
+      timelineBar.hidden = cps.length <= 1 && eventFeed.length === 0 && manualSnaps.length === 0;
+    }
 
     slider.min = '0';
     slider.max = String(Math.max(0, cps.length - 1));
@@ -1385,7 +1460,6 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     rewindBtn.disabled = !findEarlierCheckpoint(cps, curMs);
     metaEl.textContent = `t = ${Math.round(curMs)} ms · ${cps.length} ${cps.length === 1 ? 'Checkpoint' : 'Checkpoints'}`;
 
-    const manualSnaps = (sim.getSnapshots?.() || []).filter((s) => !s.auto);
     snapBar.hidden = manualSnaps.length === 0;
     snapList.innerHTML = manualSnaps
       .map(
@@ -1437,7 +1511,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     selectedCableType = CABLE_META[nextType] ? nextType : 'auto';
     canvas.setCableType(selectedCableType);
     const dot = $('#simCableDot', view);
-    if (dot) dot.style.background = CABLE_META[selectedCableType]?.color || '#5b7fa6';
+    if (dot) dot.style.background = CABLE_META[selectedCableType]?.color || '#2563eb';
   };
   $('#simRewindBtn', view).onclick = () => {
     const info = sim.getTimelineInfo?.();
@@ -1612,7 +1686,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     writeStore(store);
     updatePlaybackUi();
     setCanvasHint('');
-    ensureClockLoop();
+    ensureClockRunning();
   };
 
   $('#simModeStep', view).onclick = () => {
@@ -1633,7 +1707,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       playing = !playing;
     }
     updatePlaybackUi();
-    if (playing) ensureClockLoop();
+    if (playing) ensureClockRunning();
     else stopClockLoop();
   };
 
@@ -1870,7 +1944,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         <div class="sim-link-card sim-link-info">
           <div class="sim-sec-h">
             <span>Verbindung</span>
-            <span class="sim-toggle ${effectiveUp ? 'up' : 'down'}">${isCut ? '✂ Kabelbruch' : effectiveUp ? '● Aktiv' : '✕ Getrennt'}</span>
+            <span class="sim-toggle ${effectiveUp ? 'up' : 'down'}">${isCut ? `${icon('alert', 12)} Kabelbruch` : effectiveUp ? `${icon('check', 12)} Aktiv` : `${icon('x', 12)} Getrennt`}</span>
           </div>
           <div style="font-weight:800;font-size:13px">
             ${esc(devA?.name || '?')} <code>${esc(ifA?.name || link.a.ifaceId)}</code>
@@ -1891,7 +1965,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               ${link.up ? 'Link Down' : 'Link Up'}
             </button>
             <button type="button" class="btn sm sim-cut-btn${isCut ? ' active' : ''}" id="simLinkCutToggle" title="Physischen Kabelbruch simulieren">
-              ${isCut ? '✂ Kabel reparieren' : '✂ Kabel trennen (Cut)'}
+              ${isCut ? `${icon('replay', 12)} Kabel reparieren` : `${icon('alert', 12)} Kabel trennen (Cut)`}
             </button>
           </div>
           <div class="sim-form-row">
@@ -2078,7 +2152,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       const stpStatusBadge = !stpEnabled
         ? '<span class="sim-stp-pill off">Deaktiviert</span>'
         : stpState?.isRoot
-          ? '<span class="sim-stp-pill root">★ Root Bridge</span>'
+          ? `<span class="sim-stp-pill root">${icon('target', 12)} Root Bridge</span>`
           : stpState
             ? `<span class="sim-stp-pill info">Root: ${esc(rootName)} · Kosten ${stpState.rootCost ?? 0}</span>`
             : '<span class="sim-stp-pill info">Aktiv</span>';
@@ -4051,7 +4125,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-sec-h">
               <span>STP-Status · ${esc(selDev.name)}</span>
               ${stpState.isRoot
-                ? '<span class="sim-stp-pill root">★ Root Bridge</span>'
+                ? `<span class="sim-stp-pill root">${icon('target', 12)} Root Bridge</span>`
                 : `<span class="sim-stp-pill info">Root: ${esc(rootName)}</span>`}
             </div>
             <div class="sim-stp-summary">
@@ -4217,11 +4291,16 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (lab) {
       activeLab = lab;
       loadedFromLab = true;
+      syncLabModeUi();
       $('#simTabLab', view).hidden = false;
       $('#simCrumbMode', view).textContent = `Lab · ${lab.title}`;
       document.title = `${lab.title} · Lab · Netzwerk Labor`;
+      const targetView = lab.initialView === 'rack' ? 'rack' : 'logical';
+      if (activeView !== targetView) {
+        setActiveView(targetView);
+      }
       applyTopologySnapshot(clone(lab.startTopology), { refit: true, clearHistory: true });
-      labPanel.setLab(lab, store.labs[lab.id] || null);
+      labPanel.setLab(lab, store.labs[lab.id] || null, labPanelOpts(lab));
       setActiveTab('lab');
     } else {
       exitLabMode();
@@ -4259,7 +4338,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     updateLogBadge();
     updateToolsBadge();
     renderTimelineBar();
-    if (simMode === 'realtime' && playing) ensureClockLoop();
+    if (simMode === 'realtime' && playing) ensureClockRunning();
   }
 
   function hide() {
@@ -4395,7 +4474,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           : 100;
       const statusCls = solved ? 'is-solved' : score > 0 ? 'is-partial' : 'is-open';
       const statusTxt = solved
-        ? `✓ Gelöst · ${Math.max(score, maxPoints)}/${maxPoints} P`
+        ? `${icon('check', 12)} Gelöst · ${Math.max(score, maxPoints)}/${maxPoints} P`
         : score > 0
           ? `Teilweise · ${score}/${maxPoints} P`
           : 'Offen';
@@ -4405,8 +4484,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         <a class="card sim-preset-card sim-lab-idx-card${solved ? ' is-solved' : ''}" href="#/sim/lab/${esc(lab.id)}">
           <div class="sim-lab-idx-top">
             <span class="sim-lab-diff ${labDiffClass(diffLabel)}">${esc(diffLabel)}</span>
-            ${durLabel ? `<span class="sim-lab-dur">◷ ${esc(durLabel)}</span>` : ''}
-            <span class="sim-lab-status-pill ${statusCls}">${esc(statusTxt)}</span>
+            ${durLabel ? `<span class="sim-lab-dur">${icon('clock', 12)} ${esc(durLabel)}</span>` : ''}
+            <span class="sim-lab-status-pill ${statusCls}">${statusTxt}</span>
           </div>
           <h3>${esc(lab.title)}</h3>
           ${lab.subtitle ? `<small>${esc(lab.subtitle)}</small>` : ''}
@@ -4459,7 +4538,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         <div>
           <small class="kicker">NETZWERK-SIMULATOR · LERNMODUS &amp; SANDBOX</small>
           <h1>Eigene Netze bauen, im 19"-Rack patchen &amp; Labs lösen</h1>
-          <p class="lede">Baue Netze logisch oder direkt im physischen 19"-Schrank, konfiguriere VLANs, OSPF, DHCP, DNS, NAT/PAT, ACLs sowie IPv4 &amp; IPv6, prüfe Pakete im Byte-Inspektor (inkl. PCAP-Export) und trainiere mit 5 geführten FISI-Labs mit automatischer Auswertung.</p>
+          <p class="lede">Baue Netze logisch oder direkt im physischen 19"-Schrank, konfiguriere VLANs, OSPF, DHCP, DNS, NAT/PAT, ACLs sowie IPv4 &amp; IPv6, prüfe Pakete im Byte-Inspektor (inkl. PCAP-Export) und trainiere mit ${labs.length} geführten FISI-Labs mit automatischer Auswertung.</p>
           <div class="sim-hero-actions">
             <a class="btn go" href="#/sim/sandbox">Freie Sandbox öffnen →</a>
             <button type="button" class="btn" id="simIdxImportBtn">JSON importieren</button>
