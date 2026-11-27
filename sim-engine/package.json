@@ -1,0 +1,14 @@
+{
+  "name": "netzwerk-labor-sim-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vendor-neutral discrete-time network simulation engine (TypeScript)",
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
