@@ -506,9 +506,9 @@ function openInspector(info, focus) {
   box.innerHTML = `<div class="insp-h"><div><small>${esc(type)} · ${esc(layer)}</small><h3 id="inspTitle">${esc(info.name)}</h3>${info.sub ? `<code>${esc(info.sub)}</code>` : ''}</div>
       <button class="iconbtn" type="button" id="inspClose" aria-label="Inspektor schließen">${icon('x', 14)}</button></div>
     <p class="insp-role">${role}</p>
-    ${info.flows.length ? `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><ul>${info.flows.map((f) => `<li><b>${f.role}</b> ${esc(f.label)} <span>${esc(f.from)} → ${esc(f.to)}</span></li>`).join('')}</ul></div>`
+    ${info.flows.length ? `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><ul>${info.flows.map((f) => `<li class="insp-flow is-${f.state === 'läuft' ? 'live' : f.state === 'gleich' ? 'next' : 'done'}"><b>${f.role}</b> ${esc(f.label)} <span>${esc(f.from)} → ${esc(f.to)} · ${f.state === 'läuft' ? 'gerade unterwegs' : f.state === 'gleich' ? 'folgt gleich' : 'erledigt'}</span></li>`).join('')}</ul></div>`
       : `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><p class="insp-quiet">${info.hi ? 'Hervorgehoben, aber ohne Paketverkehr.' : 'Kein Paket läuft über dieses Gerät.'}</p></div>`}
-    ${info.table ? `<div class="insp-sec"><small>${esc(info.table.title).toUpperCase()} · STAND JETZT</small><table><tr>${info.table.cols.map((c) => `<th>${c}</th>`).join('')}</tr>${info.table.rows.length ? info.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${info.table.cols.length}" class="insp-quiet">(leer)</td></tr>`}</table></div>` : ''}
+    ${info.table ? `<div class="insp-sec"><small>${esc(info.table.title).toUpperCase()} · STAND JETZT</small><table><tr>${info.table.cols.map((c) => `<th>${c}</th>`).join('')}</tr>${info.table.rows.length ? info.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${info.table.cols.length}" class="insp-quiet">(leer)</td></tr>`}</table>${info.table.later ? `<p class="insp-quiet">${info.table.later === 1 ? '1 Eintrag kommt' : `${info.table.later} Einträge kommen`} im Lauf dieses Schritts dazu.</p>` : ''}</div>` : ''}
     ${info.links.length ? `<div class="insp-sec"><small>VERBUNDEN MIT</small><ul>${info.links.map((l) => `<li>${esc(l.peer)} <span>${LINK_NAME[l.kind] || esc(l.kind)}${l.note ? ` · ${esc(String(l.note).replace(/<[^>]*>/g, ''))}` : ''}</span></li>`).join('')}</ul></div>` : ''}
     ${cmds.length ? `<div class="insp-sec"><small>SO SIEHST DU ES AM ECHTEN GERÄT</small><ul>${cmds.map(([t, c]) => `<li>${t} <code>${esc(c)}</code></li>`).join('')}</ul></div>` : ''}`;
   box.hidden = false;
@@ -522,6 +522,19 @@ function closeInspector(restore) {
   if (restore && inspectorReturn?.isConnected) inspectorReturn.focus({ preventScroll: true });
   inspectorReturn = null;
 }
+let inspSig = '';
+// Während die Animation läuft, den offenen Inspektor mitziehen (nur bei echter Änderung neu zeichnen)
+setInterval(() => {
+  if (!inspected || !stage || document.hidden || $('#insp').hidden) return;
+  const info = stage.inspect(inspected);
+  const sig = info ? JSON.stringify([info.flows.map((f) => f.state), info.table?.rows.length]) : '';
+  if (sig !== inspSig) {
+    inspSig = sig;
+    const focusId = $('#insp').contains(document.activeElement) ? document.activeElement.id : null;
+    refreshInspector();
+    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+  }
+}, 300);
 function refreshInspector() {
   if (!inspected || !stage) return;
   const info = stage.inspect(inspected);

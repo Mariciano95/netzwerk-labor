@@ -131,6 +131,8 @@ interface IcmpPayload {
   /** Original ICMP echo identifier/sequence embedded in Type 3 / Type 11 errors */
   origId?: number;
   origSeq?: number;
+  orig?: { srcIp: string; dstIp: string; ttl: number; proto: number; srcPort?: number; dstPort?: number };
+  nextHopMtu?: number;
 }
 
 interface DhcpPayload {
@@ -275,7 +277,13 @@ interface DnsSession {
   sentAtMs: number;
   finished: boolean;
   onResolved?: (resolvedIp: string | null) => void;
+  /** Serializable follow-up action, so it survives snapshot/restore */
+  followUp?: DnsFollowUp;
 }
+
+type DnsFollowUp =
+  | { kind: 'ping'; target: string; opts?: PingOptions }
+  | { kind: 'tcp'; target: string; port: number };
 
 interface TcpSession {
   id: string;
@@ -1055,6 +1063,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           qtype: s.qtype,
           sentAtMs: s.sentAtMs,
           finished: s.finished,
+          ...(s.followUp ? { followUp: JSON.parse(JSON.stringify(s.followUp)) } : {}),
         },
       ]),
       tcpSessions: Array.from(tcpSessions.entries()).map(([k, s]) => [k, { ...s }]),
@@ -3103,6 +3112,24 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     return null;
   }
 
+
+  // Typical translation timeouts: ICMP 60 s, UDP 5 min, TCP 24 h
+  const NAT_TIMEOUT_MS: Record<NatTranslation['protocol'], number> = {
+    ICMP: 60_000,
+    UDP: 300_000,
+    TCP: 86_400_000,
+  };
+  function pruneNatTable(device: DeviceSpec): NatTranslation[] {
+    const outIf = device.nat?.outsideIface ? getInterfaceRef(device, device.nat.outsideIface) : undefined;
+    const table = (natTables.get(device.id) ?? []).filter(
+      (e) =>
+        timeMs - (e.lastUsedMs ?? e.createdAtMs) <= NAT_TIMEOUT_MS[e.protocol] &&
+        (!outIf?.ip || e.insideGlobal === outIf.ip)
+    );
+    natTables.set(device.id, table);
+    return table;
+  }
+
   function applyNatOutbound(
     device: DeviceSpec,
     ingressIf: InterfaceSpec,
@@ -3122,11 +3149,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const info = getNatProtoAndPorts(ipv4);
     if (!info) return ipv4;
 
-    let table = natTables.get(device.id);
-    if (!table) {
-      table = [];
-      natTables.set(device.id, table);
-    }
+    const table = pruneNatTable(device);
 
     let entry = table.find(
       (e) =>
@@ -3151,6 +3174,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       };
       table.push(entry);
     }
+    entry.lastUsedMs = timeMs;
 
     const label = `${entry.insideLocal}:${entry.insideLocalPort} → ${entry.insideGlobal}:${entry.insideGlobalPort}`;
     const translated: Ipv4Payload = {
@@ -3193,8 +3217,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const info = getNatProtoAndPorts(ipv4);
     if (!info) return { ipv4, translated: false };
 
-    const table = natTables.get(device.id);
-    if (!table || table.length === 0) return { ipv4, translated: false };
+    const table = pruneNatTable(device);
+    if (table.length === 0) return { ipv4, translated: false };
 
     const lookupPort = info.proto === 'ICMP' ? info.srcPort : info.dstPort;
     const entry = table.find(
@@ -3204,6 +3228,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         e.insideGlobalPort === lookupPort
     );
     if (!entry) return { ipv4, translated: false };
+    entry.lastUsedMs = timeMs;
 
     const label = `${entry.insideGlobal}:${entry.insideGlobalPort} → ${entry.insideLocal}:${entry.insideLocalPort}`;
     let nextIcmp = ipv4.icmp;
@@ -3287,7 +3312,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       if (frame.ethType === 'IPv4' && frame.ipv4) {
         const isLocalOrigin = device.interfaces.some((i) => i.ip === frame.ipv4!.srcIp);
         if (!isLocalOrigin) {
-          sendIcmpError(device, physIface, frame.ipv4, 3, 4);
+          sendIcmpError(device, physIface, frame.ipv4, 3, 4, faults.mtu);
         }
       } else if (frame.ethType === 'IPv6' && frame.ipv6) {
         const srcCanonical = compressIpv6(frame.ipv6.srcIp) ?? frame.ipv6.srcIp;
@@ -3651,7 +3676,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     ingressIf: InterfaceSpec,
     origIpv4: Ipv4Payload,
     type: number,
-    code: number
+    code: number,
+    nextHopMtu?: number
   ): void {
     // Never send ICMP errors in response to ICMP errors
     if (origIpv4.protocol === 'ICMP' && origIpv4.icmp && (origIpv4.icmp.type === 3 || origIpv4.icmp.type === 11)) {
@@ -3671,6 +3697,15 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         seq: origIpv4.icmp?.seq ?? 0,
         origId: origIpv4.icmp?.id,
         origSeq: origIpv4.icmp?.seq,
+        orig: {
+          srcIp: origIpv4.srcIp,
+          dstIp: origIpv4.dstIp,
+          ttl: origIpv4.ttl,
+          proto: origIpv4.protocol === 'ICMP' ? 1 : origIpv4.protocol === 'TCP' ? 6 : 17,
+          ...(origIpv4.srcPort !== undefined ? { srcPort: origIpv4.srcPort } : {}),
+          ...(origIpv4.dstPort !== undefined ? { dstPort: origIpv4.dstPort } : {}),
+        },
+        ...(nextHopMtu !== undefined ? { nextHopMtu } : {}),
       },
     };
     originateIpv4(device, origIpv4.srcIp, errPayload);
@@ -4190,6 +4225,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       break;
     }
 
+    // The name exists, just not with this record type: NOERROR with no address (RFC 2308 NODATA)
+    if ([...visited].some((n) => records.some((r) => norm(r.name) === n))) {
+      return { status: 'NOERROR', answers };
+    }
     return { status: 'NXDOMAIN', answers: [] };
   }
 
@@ -4240,6 +4279,26 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         ipv4,
       });
 
+      const hasAddress = Boolean(dns.resolvedIp) || (dns.answers ?? []).some((a) => a.type === dns.qtype);
+      if (dns.status === 'NOERROR' && !hasAddress) {
+        emitDecision(
+          device.id,
+          'dns-resolved',
+          'DNS',
+          `DNS: ${dns.qname} (kein ${dns.qtype})`,
+          `DNS-Server ${ipv4.srcIp} kennt "${dns.qname}", hat aber keinen ${dns.qtype}-Eintrag (NOERROR, leere Antwort)`,
+          summary
+        );
+        emitCliOutput(device.id, [
+          `Server:    ${ipv4.srcIp}`,
+          `Address:   ${ipv4.srcIp}#53`,
+          '',
+          `*** Can't find ${dns.qname}: No answer (kein ${dns.qtype}-Eintrag)`,
+        ]);
+        finishDnsSession(matchedSession, null);
+        return;
+      }
+
       if (dns.status === 'NOERROR' && dns.answers && dns.answers.length > 0) {
         const answerSummary = dns.answers.map((a) => `${a.type} ${a.value}`).join(' → ');
         emitDecision(
@@ -4259,9 +4318,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           ),
         ];
         emitCliOutput(device.id, lines);
-        if (matchedSession.onResolved) {
-          matchedSession.onResolved(dns.resolvedIp ?? null);
-        }
+        finishDnsSession(matchedSession, dns.resolvedIp ?? null);
       } else {
         emitDecision(
           device.id,
@@ -4277,9 +4334,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           '',
           `** server can't find ${dns.qname}: NXDOMAIN`,
         ]);
-        if (matchedSession.onResolved) {
-          matchedSession.onResolved(null);
-        }
+        finishDnsSession(matchedSession, null);
       }
     }
   }
@@ -6023,8 +6078,24 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     emitCliOutput(session.deviceId, [
       `DNS-Zeitüberschreitung: keine Antwort von ${session.serverIp} für "${session.qname}" (${session.qtype}).`,
     ]);
+    finishDnsSession(session, null);
+  }
+
+  function finishDnsSession(session: DnsSession, resolvedIp: string | null): void {
     if (session.onResolved) {
-      session.onResolved(null);
+      session.onResolved(resolvedIp);
+      return;
+    }
+    const f = session.followUp;
+    const dev = getDeviceRef(session.deviceId);
+    if (!f || !dev) return;
+    const ok = Boolean(resolvedIp && isValidIpv4(resolvedIp));
+    if (f.kind === 'ping') {
+      if (ok) startPingResolved(dev, resolvedIp!, false, f.opts);
+      else emitCliOutput(dev.id, [`Ping abgebrochen: Hostname "${f.target}" nicht gefunden (NXDOMAIN).`]);
+    } else {
+      if (ok) startTcpResolved(dev, resolvedIp!, false, f.port);
+      else emitCliOutput(dev.id, [`TCP-Test abgebrochen: Hostname "${f.target}" konnte nicht aufgelöst werden.`]);
     }
   }
 
@@ -6148,7 +6219,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     fromDeviceId: string,
     hostname: string,
     type: DnsRecordType = 'A',
-    onResolved?: (resolvedIp: string | null) => void
+    onResolved?: (resolvedIp: string | null) => void,
+    followUp?: DnsFollowUp
   ): ProbeStartResult {
     const dev = getDeviceRef(fromDeviceId);
     if (!dev) return { ok: false, error: `Gerät "${fromDeviceId}" nicht gefunden.` };
@@ -6178,6 +6250,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       sentAtMs: timeMs,
       finished: false,
       onResolved,
+      ...(followUp ? { followUp } : {}),
     };
     dnsSessions.set(sessionId, session);
 
@@ -6198,7 +6271,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (!ok) {
       session.finished = true;
       emitCliOutput(dev.id, [`DNS-Server ${dev.dnsServer} nicht erreichbar (keine Route).`]);
-      if (onResolved) onResolved(null);
+      finishDnsSession(session, null);
       return { ok: false, error: `Keine Route zum DNS-Server ${dev.dnsServer}.` };
     }
 
@@ -6447,7 +6520,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
               ? 24
               : DEFAULT_LINK_LATENCY_MS);
 
-      if (topology.links.some((l) => l.id === id)) {
+      while (topology.links.some((l) => l.id === id)) {
         linkCounter += 1;
         id = `link-${linkCounter}`;
       }
@@ -6521,6 +6594,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const rackId = rack.rackId.trim();
       const startU = rack.u;
       const endU = rack.u + rack.heightU - 1;
+      if (endU > 48) {
+        return { ok: false, error: `${dev.name} (${rack.heightU} HE) passt ab HE ${startU} nicht mehr ins Rack (max. HE 48).` };
+      }
 
       for (const other of topology.devices) {
         if (other.id === dev.id || !other.rack) continue;
@@ -7724,6 +7800,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     },
 
     getNatTranslations(deviceId: string): NatTranslation[] {
+      const dev = getDeviceRef(deviceId);
+      if (dev) pruneNatTable(dev);
       return (natTables.get(deviceId) ?? []).map((e) => ({ ...e }));
     },
 
@@ -8070,13 +8148,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         return startTcpResolved(dev, target, true, port);
       }
       if (dev.dnsServer) {
-        return startDnsLookupInternal(dev.id, target, 'A', (resolvedIp) => {
-          if (resolvedIp && isValidIpv4(resolvedIp)) {
-            startTcpResolved(dev, resolvedIp, false, port);
-          } else {
-            emitCliOutput(dev.id, [`TCP-Test abgebrochen: Hostname "${target}" konnte nicht aufgelöst werden.`]);
-          }
-        });
+        return startDnsLookupInternal(dev.id, target, 'A', undefined, { kind: 'tcp', target, port });
       }
       return {
         ok: false,
@@ -8210,12 +8282,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
       // Hostname -> resolve via real UDP/53 DNS query if dnsServer is configured
       if (dev.dnsServer) {
-        return startDnsLookupInternal(dev.id, target, 'A', (resolvedIp) => {
-          if (resolvedIp && isValidIpv4(resolvedIp)) {
-            startPingResolved(dev, resolvedIp, false, opts);
-          } else {
-            emitCliOutput(dev.id, [`Ping abgebrochen: Hostname "${target}" nicht gefunden (NXDOMAIN).`]);
-          }
+        return startDnsLookupInternal(dev.id, target, 'A', undefined, {
+          kind: 'ping',
+          target,
+          ...(opts ? { opts: JSON.parse(JSON.stringify(opts)) } : {}),
         });
       }
       return { ok: false, error: `Ungültige Ziel-IP-Adresse: "${dstIp}".` };

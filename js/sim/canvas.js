@@ -561,6 +561,7 @@ export function createCanvas(container, callbacks = {}) {
 
   // Laufende Paket-Animationen
   let animations = [];
+  let simClock = null;
   let dropBadges = [];
   let rafId = 0;
 
@@ -1747,9 +1748,13 @@ export function createCanvas(container, callbacks = {}) {
     rafId = 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const nextAnims = [];
+    const simNow = simClock ? simClock() : null;
     for (const anim of animations) {
-      const elapsed = now - anim.start;
-      const t = Math.min(1, elapsed / anim.dur);
+      // In real-time mode the packet position comes straight from simulation time,
+      // so pausing freezes it and it arrives exactly when the engine delivers it.
+      const t = simNow !== null && anim.simStart !== undefined
+        ? Math.max(0, Math.min(1, (simNow - anim.simStart) / anim.simDur))
+        : Math.min(1, (now - anim.start) / anim.dur);
       const pt = anim.getPoint(reduced ? 0.5 : t);
       anim.g.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
       if (t > 0.85) anim.g.setAttribute('opacity', ((1 - t) / 0.15).toFixed(2));
@@ -1777,7 +1782,7 @@ export function createCanvas(container, callbacks = {}) {
     }
   }
 
-  function animatePacket({ linkId, fromDeviceId, toDeviceId, packet, durationMs = 10 }) {
+  function animatePacket({ linkId, fromDeviceId, toDeviceId, packet, durationMs = 10, timeMs }) {
     const lrec = linkEls.get(linkId);
     const fromRec = nodeEls.get(fromDeviceId);
     const toRec = nodeEls.get(toDeviceId);
@@ -1831,7 +1836,13 @@ export function createCanvas(container, callbacks = {}) {
     const visualDur = Math.max(260, Math.min(820, Math.max(durationMs, 10) * 32)) / Math.max(0.25, speed);
     const startPt = getPoint(0);
     g.setAttribute('transform', `translate(${startPt.x.toFixed(1)}, ${startPt.y.toFixed(1)})`);
-    animations.push({ g, start: performance.now(), dur: visualDur, getPoint });
+    animations.push({
+      g,
+      start: performance.now(),
+      dur: visualDur,
+      getPoint,
+      ...(Number.isFinite(timeMs) ? { simStart: timeMs, simDur: Math.max(0.5, durationMs) } : {}),
+    });
     ensureRaf();
   }
 
@@ -1947,6 +1958,13 @@ export function createCanvas(container, callbacks = {}) {
     },
     setSpeed(s) {
       speed = s || 1;
+    },
+    /** fn returns the simulation time while it drives the animation, or null for wall-clock mode */
+    setSimClock(fn) {
+      simClock = typeof fn === 'function' ? fn : null;
+    },
+    hasPacketsInFlight() {
+      return animations.length > 0;
     },
     cancelTransient() {
       if (placingType || cableSource || !popover.hidden) {

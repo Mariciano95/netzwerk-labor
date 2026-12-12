@@ -62,7 +62,7 @@ export function model(o) {
   let t = 0;
   const span = (k, a, b) => { ph[k] = { from: a, to: b }; };
   // DNS
-  if (!o.dnsCached) {
+  if (!o.dnsCached && !o.reuse) {
     ev.push({ from: 'c', to: 'd', t0: t, t1: t + half, label: 'DNS-Anfrage: A-Record?', phase: 'dns' });
     ev.push({ from: 'd', to: 'c', t0: t + half, t1: t + rtt, label: 'DNS-Antwort: IP-Adresse', phase: 'dns' });
     span('dns', t, t + rtt); t += rtt;
@@ -91,34 +91,11 @@ export function model(o) {
   span('req', t, t + half); t += half;
   // Server
   span('srv', t, t + o.server); t += o.server;
-  // Antwort in Flights (Slow Start: 10, 20, 40 … Segmente je RTT)
-  const segs = [];
-  let sent = 0, cwnd = INIT_CWND, flightStart = t;
-  while (sent < o.segs) {
-    const n = Math.min(cwnd, o.segs - sent);
-    for (let i = 0; i < n; i++) {
-      const no = sent + i + 1, ts = flightStart + i * 0.4; // kleiner Abstand nur fürs Bild
-      segs.push({ no, k: i, from: (no - 1) * MSS, to: no * MSS - 1, sent: ts, arrive: ts + half, lost: no === o.lose });
-    }
-    sent += n; cwnd *= 2;
-    if (sent < o.segs) flightStart += rtt;
-  }
-  // Verlust und Wiederholung
-  let recovery = null;
-  if (o.lose) {
-    const lost = segs.find((s) => s.no === o.lose);
-    if (lost) {
-      const later = segs.filter((s) => s.no > lost.no && Math.abs(s.sent - lost.sent) < rtt / 2).length;
-      if (later >= 3) {
-        const resend = lost.sent + rtt; // 3 doppelte ACKs sind etwa nach einer RTT zurück
-        recovery = { kind: 'fast', resend, arrive: resend + half, why: `${later} spätere Segmente lösen 3 doppelte ACKs aus → Fast Retransmit` };
-      } else {
-        const rto = Math.max(RTO_MIN, rtt * 2);
-        recovery = { kind: 'rto', resend: lost.sent + rto, arrive: lost.sent + rto + half, why: `Nur ${later} spätere Segmente, zu wenige doppelte ACKs → warten auf den Timeout (${Math.round(rto)} ms)` };
-      }
-      lost.retx = recovery.arrive;
-    }
-  }
+  // Antwort: ereignisgesteuert. Jedes Segment erzeugt beim Client ein ACK (kumulativ:
+  // „nächstes erwartetes Segment“). Neue ACKs vergrößern das Staufenster (Slow Start,
+  // +1 Segment je ACK = Verdopplung je RTT) und geben neue Segmente frei. Doppelte ACKs
+  // zählen; beim dritten folgt Fast Retransmit, sonst greift der Timeout.
+  const { segs, recovery } = transfer(o, t);
   for (const s of segs) {
     ev.push({ from: 's', to: 'c', t0: s.sent, t1: s.arrive, label: `Segment ${s.no}`, phase: 'res', kind: s.lost ? 'lost' : 'seg', seg: s.no, k: s.k });
   }
@@ -127,6 +104,66 @@ export function model(o) {
   span('res', ph.srv.to, end);
   ev.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1);
   return { events: ev, phases: ph, segments: segs, recovery, total: end };
+}
+
+/** Ereignissimulation der Antwortübertragung ab Zeitpunkt start (Server sendet). */
+export function transfer(o, start) {
+  const rtt = o.rtt, half = rtt / 2, n = o.segs;
+  const rto = Math.max(RTO_MIN, rtt * 2);
+  const segs = [];
+  const queue = []; // { t, type: 'arrive'|'ack'|'rto', no?, ack? }
+  let seq = 0;
+  const push = (e) => { e.seq = seq++; queue.push(e); queue.sort((x, y) => x.t - y.t || x.seq - y.seq); };
+  let cwnd = INIT_CWND, highest = 0, cumAck = 1, dup = 0, dupBy = [];
+  let recovery = null, lostResolved = false, rtoAt = null;
+  const flightIdx = new Map(); // Sendezeit → laufende Nummer (nur fürs versetzte Zeichnen)
+  const send = (no, t, retx = false) => {
+    const k = flightIdx.get(t) ?? 0; flightIdx.set(t, k + 1);
+    if (retx) {
+      const s = segs[no - 1];
+      s.retx = t + half; s.retxSent = t;
+      push({ t: t + half, type: 'arrive', no, retx: true });
+      return;
+    }
+    const lost = no === o.lose;
+    segs.push({ no, k, from: (no - 1) * MSS, to: no * MSS - 1, sent: t, arrive: t + half, lost });
+    if (!lost) push({ t: t + half, type: 'arrive', no });
+    if (rtoAt === null) { rtoAt = t + rto; push({ t: rtoAt, type: 'rto' }); }
+  };
+  const fill = (t) => { while (highest < n && highest - (cumAck - 1) < cwnd) send(++highest, t); };
+  fill(start);
+  const got = new Set();
+  let guard = 0;
+  while (queue.length && guard++ < 10000) {
+    const e = queue.shift();
+    if (e.type === 'arrive') {
+      got.add(e.no);
+      let next = 1; while (got.has(next)) next++;
+      push({ t: e.t + half, type: 'ack', ack: next, by: e.no });
+    } else if (e.type === 'ack') {
+      if (e.ack > cumAck) {
+        cwnd += e.ack - cumAck; cumAck = e.ack; dup = 0; dupBy = [];
+        rtoAt = cumAck <= highest ? e.t + rto : null;
+        if (rtoAt !== null) push({ t: rtoAt, type: 'rto' });
+        fill(e.t);
+      } else if (e.ack === cumAck && e.ack <= n) {
+        dup += 1; dupBy.push(e.by);
+        if (dup === 3 && !lostResolved && e.ack === o.lose) {
+          lostResolved = true;
+          recovery = { kind: 'fast', resend: e.t, arrive: e.t + half, why: `Die Segmente ${dupBy.join(', ')} kommen nach der Lücke an. Jedes löst ein doppeltes ACK „brauche Segment ${o.lose}“ aus; beim dritten sendet der Server sofort neu → Fast Retransmit` };
+          send(o.lose, e.t, true);
+        }
+      }
+    } else if (e.type === 'rto' && e.t === rtoAt && cumAck <= highest) {
+      if (!lostResolved && cumAck === o.lose) {
+        lostResolved = true;
+        recovery = { kind: 'rto', resend: e.t, arrive: e.t + half, why: `Bis dahin kam${dup === 1 ? ' nur 1 doppeltes ACK' : dup === 0 ? ' kein doppeltes ACK' : `en nur ${dup} doppelte ACKs`} zurück, zu wenige für Fast Retransmit. Erst der Timeout (${Math.round(rto)} ms nach dem letzten Fortschritt) löst die Wiederholung aus` };
+        send(o.lose, e.t, true);
+      }
+      rtoAt = null;
+    }
+  }
+  return { segs, recovery };
 }
 
 /** Zustand des Empfangsfachs zum Zeitpunkt t. */
@@ -237,7 +274,7 @@ export function createLadezeit({ icon }) {
           <div class="lz-trayhead"><span>In Reihenfolge geliefert <b id="lzIn">0 B</b></span><span>Wartet hinter einer Lücke <b id="lzWait">0 B</b></span><span>Nächstes erwartetes Byte <b id="lzNextB">0</b></span></div>
           <div class="lz-cells" id="lzCells"></div>
           <details class="lz-limits"><summary>Modellannahmen</summary>
-            <p>Simuliert, keine echten Pakete. Der DNS-Resolver nutzt vereinfacht dieselbe RTT wie der Webserver. Segmentgröße ${MSS} Byte (MSS bei MTU 1500). Anfangs-Staufenster ${INIT_CWND} Segmente, danach Verdopplung je Rundreise (Slow Start). Verlust nur einmal; ab 3 doppelten ACKs Fast Retransmit, sonst Timeout mit mindestens ${RTO_MIN} ms bzw. 2 × RTT (angelehnt an RFC 6298). Nach einem Verlust wird das Staufenster hier nicht verkleinert. Übertragungszeit auf der Leitung und Rechenzeit im Browser sind nicht enthalten. Die Werte zeigen Verhältnisse, sie sind kein Geschwindigkeitstest.</p>
+            <p>Simuliert, keine echten Pakete. Der DNS-Resolver nutzt vereinfacht dieselbe RTT wie der Webserver. Segmentgröße ${MSS} Byte (MSS bei MTU 1500). Anfangs-Staufenster ${INIT_CWND} Segmente, danach Slow Start (je Rundreise etwa doppelt so viele). Der Client bestätigt jedes Segment sofort (kumulatives ACK, kein Delayed ACK). Jedes neue ACK vergrößert das Staufenster um ein Segment. Verlust nur einmal; beim dritten doppelten ACK Fast Retransmit, sonst Timeout. Der Timeout ist hier vereinfacht max(${RTO_MIN} ms, 2 × RTT); RFC 6298 berechnet ihn aus gemessener RTT und Schwankung und empfiehlt mindestens 1 s. Bei wiederverwendeter Verbindung entfällt auch DNS. Nach einem Verlust wird das Staufenster hier nicht verkleinert. Übertragungszeit auf der Leitung und Rechenzeit im Browser sind nicht enthalten. Die Werte zeigen Verhältnisse, sie sind kein Geschwindigkeitstest.</p>
           </details>
         </section>
       </div>

@@ -1263,8 +1263,13 @@ function evaluateCheck(
         );
       }
 
-      let translations = probeSim.getNatTranslations(routerId);
-      if (translations.length === 0 && triggerFrom && triggerTarget) {
+      let translations: ReturnType<Simulation['getNatTranslations']>;
+      if (triggerFrom && triggerTarget) {
+        // Only a translation created or used by fresh traffic from the client counts
+        const t0 = probeSim.getTime();
+        const clientIps = new Set(
+          (findDevice(probeSim.getTopology(), triggerFrom)?.interfaces ?? []).map((i) => i.ip).filter(Boolean)
+        );
         probeSim.clearEventLog();
         if (triggerPort) {
           probeSim.testTcp(triggerFrom, triggerTarget, triggerPort);
@@ -1272,10 +1277,12 @@ function evaluateCheck(
           probeSim.ping(triggerFrom, triggerTarget, { count: 1, timeoutMs: 400 });
         }
         probeSim.runToIdle();
+        translations = probeSim
+          .getNatTranslations(routerId)
+          .filter((t) => (t.lastUsedMs ?? t.createdAtMs) >= t0 && clientIps.has(t.insideLocal));
+      } else {
         translations = probeSim.getNatTranslations(routerId);
-      }
-      if (translations.length === 0) {
-        translations = liveSim.getNatTranslations(routerId);
+        if (translations.length === 0) translations = liveSim.getNatTranslations(routerId);
       }
 
       if (translations.length > 0) {

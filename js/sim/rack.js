@@ -277,7 +277,7 @@ function computeRackLayout(topology, extraRackIds, minHeightU) {
   for (const dev of rackDevices) {
     const r = dev.rack;
     const defaultH = dev.type === 'server' ? 2 : 1;
-    const h = r?.heightU === 2 ? 2 : r?.heightU === 1 ? 1 : defaultH;
+    const h = Number.isInteger(r?.heightU) && r.heightU >= 1 && r.heightU <= 4 ? r.heightU : defaultH;
     if (r?.rackId && Number.isInteger(r.u) && r.u >= 1 && isFree(r.rackId, r.u, h)) {
       mark(r.rackId, r.u, h);
       placements.set(dev.id, { rackId: r.rackId, u: r.u, heightU: h });
@@ -290,7 +290,8 @@ function computeRackLayout(topology, extraRackIds, minHeightU) {
   const priorityOrder = { switch: 1, l3switch: 2, router: 3, firewall: 4, server: 5 };
   unplaced.sort((a, b) => (priorityOrder[a.type] || 9) - (priorityOrder[b.type] || 9));
   for (const dev of unplaced) {
-    const h = dev.rack?.heightU === 2 || dev.type === 'server' ? 2 : 1;
+    const rh = dev.rack?.heightU;
+    const h = Number.isInteger(rh) && rh >= 1 && rh <= 4 ? rh : dev.type === 'server' ? 2 : 1;
     const targetRack = dev.rack?.rackId && occupiedByRack.has(dev.rack.rackId) ? dev.rack.rackId : 'rack-1';
     let placedU = 1;
     while (!isFree(targetRack, placedU, h)) placedU++;
@@ -1824,7 +1825,7 @@ export function createRackView(
         for (const d of devsInRack) {
           const p = layout.placements.get(d.id);
           byStartU.set(p.u, { dev: d, placement: p });
-          if (p.heightU === 2) coveredBy2U.add(p.u + 1);
+          for (let k = 1; k < p.heightU; k++) coveredBy2U.add(p.u + k);
         }
 
         const slotsHtml = [];
@@ -1838,7 +1839,7 @@ export function createRackView(
             const upTarget = findNextFreeSlot(occ, placement.u, placement.heightU, layout.effectiveHeightU, -1);
             const downTarget = findNextFreeSlot(occ, placement.u, placement.heightU, layout.effectiveHeightU, 1);
             const canSwapRack = layout.rackIds.length > 1;
-            const uLabel = placement.heightU === 2 ? `HE ${u}–${u + 1}` : `HE ${u}`;
+            const uLabel = placement.heightU > 1 ? `HE ${u}–${u + placement.heightU - 1}` : `HE ${u}`;
 
             let faceplateSvg = '';
             if (dev.type === 'server') {
@@ -1859,9 +1860,9 @@ export function createRackView(
                   : '';
 
             slotsHtml.push(`
-              <div class="sim-rack-slot occupied${placement.heightU === 2 ? ' u-2' : ''}" data-rack-id="${esc(rackId)}" data-u="${u}">
+              <div class="sim-rack-slot occupied${placement.heightU > 1 ? ` u-${placement.heightU}` : ''}" data-rack-id="${esc(rackId)}" data-u="${u}">
                 <span class="sim-rack-u-num">${esc(uLabel)}</span>
-                <div class="sim-rack-unit type-${esc(dev.type)}${placement.heightU === 2 ? ' u-2' : ''}${isSel ? ' sel' : ''}${powered ? '' : ' is-powered-off'}"
+                <div class="sim-rack-unit type-${esc(dev.type)}${placement.heightU > 1 ? ` u-${placement.heightU}` : ''}${isSel ? ' sel' : ''}${powered ? '' : ' is-powered-off'}"
                      draggable="true"
                      data-device-id="${esc(dev.id)}"
                      data-rack-id="${esc(rackId)}"
@@ -2318,7 +2319,7 @@ export function createRackView(
       const canDropHere = () => {
         if (!dragDeviceId) return false;
         const cur = layout.placements.get(dragDeviceId);
-        const heightU = cur?.heightU === 2 ? 2 : 1;
+        const heightU = Number.isInteger(cur?.heightU) && cur.heightU >= 1 && cur.heightU <= 4 ? cur.heightU : 1;
         const targetRackId = slotEl.dataset.rackId;
         const targetU = Number(slotEl.dataset.u);
         if (targetU + heightU - 1 > layout.effectiveHeightU) return false;
@@ -2346,7 +2347,7 @@ export function createRackView(
         const targetRackId = slotEl.dataset.rackId;
         const targetU = Number(slotEl.dataset.u);
         const cur = layout.placements.get(devId);
-        const heightU = cur?.heightU === 2 ? 2 : 1;
+        const heightU = Number.isInteger(cur?.heightU) && cur.heightU >= 1 && cur.heightU <= 4 ? cur.heightU : 1;
         if (typeof onMoveRack === 'function') {
           onMoveRack(devId, { rackId: targetRackId, u: targetU, heightU });
         }

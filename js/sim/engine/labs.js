@@ -1135,8 +1135,11 @@ function evaluateCheck(check, liveSim, liveTopo, probeSim) {
             if (!router.nat.outsideIface || router.nat.insideIfaces.length === 0) {
                 return makeResult(false, `NAT/PAT auf ${router.name} benötigt mindestens eine Inside- und eine Outside-Schnittstelle.`);
             }
-            let translations = probeSim.getNatTranslations(routerId);
-            if (translations.length === 0 && triggerFrom && triggerTarget) {
+            let translations;
+            if (triggerFrom && triggerTarget) {
+                // Only a translation created or used by fresh traffic from the client counts
+                const t0 = probeSim.getTime();
+                const clientIps = new Set((findDevice(probeSim.getTopology(), triggerFrom)?.interfaces ?? []).map((i) => i.ip).filter(Boolean));
                 probeSim.clearEventLog();
                 if (triggerPort) {
                     probeSim.testTcp(triggerFrom, triggerTarget, triggerPort);
@@ -1145,10 +1148,14 @@ function evaluateCheck(check, liveSim, liveTopo, probeSim) {
                     probeSim.ping(triggerFrom, triggerTarget, { count: 1, timeoutMs: 400 });
                 }
                 probeSim.runToIdle();
-                translations = probeSim.getNatTranslations(routerId);
+                translations = probeSim
+                    .getNatTranslations(routerId)
+                    .filter((t) => (t.lastUsedMs ?? t.createdAtMs) >= t0 && clientIps.has(t.insideLocal));
             }
-            if (translations.length === 0) {
-                translations = liveSim.getNatTranslations(routerId);
+            else {
+                translations = probeSim.getNatTranslations(routerId);
+                if (translations.length === 0)
+                    translations = liveSim.getNatTranslations(routerId);
             }
             if (translations.length > 0) {
                 const first = translations[0];

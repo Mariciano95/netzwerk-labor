@@ -560,7 +560,7 @@ test('M5 55-device performance benchmark: STP + OSPF convergence & end-to-end pi
     links,
     settings: { dialect: 'standard' },
   };
-  assert.equal(validateTopologyJSON(topo55).ok, true, '55-device topology must pass schema validation');
+  { const v = validateTopologyJSON(topo55); assert.equal(v.ok, true, '55-device topology must pass schema validation: ' + (v.ok ? '' : v.error)); }
 
   const t0 = performance.now();
   const sim = createSimulation(topo55);

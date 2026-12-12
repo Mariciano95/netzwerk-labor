@@ -1368,14 +1368,24 @@ export class Stage {
     if (!d) return null;
     const label = (x) => this.dev[x]?.def.label || x;
     const sub = s.subs && s.subs[id] !== undefined ? s.subs[id] : d.def.sub;
-    const links = (this.def.links || []).filter(([a, b]) => a === id || b === id)
+    // Dieselbe Zeit wie die 3D-Anzeige: nur zeigen, was im Schritt bis jetzt passiert ist
+    const t = this.staticFrame ? Infinity : (this.t || 0);
+    const shown = (x) => !s.show || s.show.includes(x);
+    const links = (this.def.links || []).filter(([a, b]) => (a === id || b === id) && shown(a === id ? b : a))
       .map(([a, b, o = {}]) => ({ peer: label(a === id ? b : a), kind: o.kind || 'utp', note: o.label || '' }));
     const tb = (s.tables || {})[id];
-    const table = tb ? { title: tb.title, cols: tb.cols, rows: tb.rows.map((r) => (Array.isArray(r) ? r : r.c)) } : null;
-    const flows = (s.flows || []).filter((f) => f.path.includes(id)).map((f) => {
+    const table = tb ? {
+      title: tb.title,
+      cols: tb.cols,
+      rows: tb.rows.filter((r) => Array.isArray(r) || (r.at || 0) <= t).map((r) => (Array.isArray(r) ? r : r.c)),
+      later: tb.rows.filter((r) => !Array.isArray(r) && (r.at || 0) > t).length,
+    } : null;
+    const flows = (this.flows.length ? this.flows : (s.flows || [])).filter((f) => f.path.includes(id)).map((f) => {
       const i = f.path.indexOf(id), last = f.path.length - 1;
       const role = f.drop && i === last ? 'verwirft' : i === 0 ? 'sendet' : i === last ? 'empfängt' : 'leitet weiter';
-      return { role, label: String(f.label || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
+      const at = f.at ?? 0, total = f.total ?? 0;
+      const state = t < at ? 'gleich' : t < at + total ? 'läuft' : 'fertig';
+      return { role, state, label: String(f.label || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
     });
     return { id, kind: d.def.kind, name: d.def.label || id, sub: String(sub || '').replace(/<[^>]*>/g, ''), links, table, flows, hi: !!d.hi, step: s.title || '' };
   }

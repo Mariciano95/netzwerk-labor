@@ -36,7 +36,8 @@ const STORAGE_KEY = 'netzwerk-labor-sim';
 const MAX_UNDO = 50;
 const MAX_LOG = 240;
 const SPEEDS = [0.5, 1, 2];
-const SIM_MS_PER_REAL_MS = 0.25;
+const SIM_MS_PER_REAL_MS = 0.25;      // Simulationszeit je echter ms, wenn nichts unterwegs ist
+const SIM_MS_PER_REAL_MS_WIRE = 0.04; // langsamer, solange ein Paket sichtbar über eine Leitung läuft
 const STP_PRIORITIES = Array.from({ length: 16 }, (_, i) => i * 4096);
 
 const LAG_MODE_LABELS = {
@@ -1253,6 +1254,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     playBtn.setAttribute('aria-pressed', String(isRunning));
     $('#simSpeedBtn', view).textContent = `${speed}×`;
     canvas.setSpeed(speed);
+    // Echtzeit: Pakete stehen dort, wo die Simulation sie gerade hat (Pause friert sie ein).
+    canvas.setSimClock(isRt ? () => sim.getTime() : null);
   }
 
   function stopClockLoop() {
@@ -1281,7 +1284,10 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     }
     const dtReal = Math.min(60, Math.max(0, now - (lastFrameMs || now)));
     lastFrameMs = now;
-    const dtSim = Math.max(0.5, dtReal * SIM_MS_PER_REAL_MS * speed);
+    // Adaptive Uhr: Pakete auf der Leitung laufen didaktisch langsam, Wartezeiten (Timeouts) schnell.
+    // Die Animation liest dieselbe Simulationszeit, Bild und Engine bleiben dadurch synchron.
+    const rate = canvas.hasPacketsInFlight() ? SIM_MS_PER_REAL_MS_WIRE : SIM_MS_PER_REAL_MS;
+    const dtSim = Math.max(0.05, dtReal * rate * speed);
     sim.tick(dtSim);
     updateClockUi();
     if (sim.getPendingCount() > 0 && !view.hidden && !document.hidden && simMode === 'realtime' && playing) {

@@ -3181,6 +3181,8 @@
 .sim-rack-unit.u-2 {
   min-height: 68px;
 }
+.sim-rack-slot.u-3, .sim-rack-unit.u-3 { min-height: 102px; }
+.sim-rack-slot.u-4, .sim-rack-unit.u-4 { min-height: 136px; }
 
 .sim-rack-unit.type-router { border-left: 4px solid #3b82f6; }
 .sim-rack-unit.type-switch { border-left: 4px solid #16a34a; }

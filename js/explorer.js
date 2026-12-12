@@ -125,7 +125,11 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
   function readSolved() {
     try {
       const raw = JSON.parse(localStorage.getItem(TKEY) || '{}');
-      return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      // Beschädigte Einträge verwerfen, damit .filter() & Co. sicher bleiben
+      const out = {};
+      for (const [id, arr] of Object.entries(raw)) if (Array.isArray(arr)) out[id] = arr.map(Boolean);
+      return out;
     } catch { return {}; }
   }
   let solved = readSolved();
@@ -205,6 +209,20 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
   det.addEventListener('mouseover', (e) => { const k = e.target.closest('[data-k]'); linkHex(k?.dataset.k, false); });
   det.addEventListener('mouseleave', () => linkHex(null, false));
   det.addEventListener('focusin', (e) => { const k = e.target.closest('[data-k]'); if (k) linkHex(k.dataset.k, false); });
+  det.addEventListener('keydown', (e) => {
+    const cur = e.target.closest('.pe-hex [data-k]');
+    if (!cur) return;
+    const items = [...det.querySelectorAll('.pe-hex [data-k]')];
+    const i = items.indexOf(cur);
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 16, ArrowUp: -16, Home: -Infinity, End: Infinity }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    e.stopPropagation(); // ←/→ wechseln sonst global das Paket
+    const j = Math.max(0, Math.min(items.length - 1, Number.isFinite(step) ? i + step : (step < 0 ? 0 : items.length - 1)));
+    cur.tabIndex = -1;
+    items[j].tabIndex = 0;
+    items[j].focus();
+  });
   det.addEventListener('focusout', (e) => { if (!det.contains(e.relatedTarget)) linkHex(null, false); });
   det.addEventListener('click', (e) => { togglePin(e.target.closest('[data-k]')); });
   det.addEventListener('keydown', (e) => {
@@ -452,16 +470,18 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
       if (c.gap != null) {
         flush();
         const gapLabel = `${k.layers[c.l].n} · ${fieldName} (${c.gap} Byte)`;
-        html += `<div class="hx-row"><span class="hx-off">${c.offset.toString(16).padStart(4, '0')}</span><span class="hx-gap" data-k="${esc(key)}" tabindex="0" aria-label="${esc(gapLabel)}" style="--c:${col}" title="${esc(c.name || '')}">… ${c.gap} Byte ${esc(k.layers[c.l].n)}</span></div>`;
+        html += `<div class="hx-row"><span class="hx-off">${c.offset.toString(16).padStart(4, '0')}</span><span class="hx-gap" data-k="${esc(key)}" tabindex="-1" aria-label="${esc(gapLabel)}" style="--c:${col}" title="${esc(c.name || '')}">… ${c.gap} Byte ${esc(k.layers[c.l].n)}</span></div>`;
         continue;
       }
       if (rowStart === null) rowStart = c.offset;
       const byteHex = hex2(c.v);
-      row.push(`<i data-k="${esc(key)}" tabindex="0" aria-label="${esc(`${byteHex} · ${fieldName}`)}" style="--c:${col}" title="${esc(fieldName)}${c.ch ? ` · „${esc(c.ch)}“` : ''}">${byteHex}</i>`);
+      row.push(`<i data-k="${esc(key)}" tabindex="-1" aria-label="${esc(`${byteHex} · ${fieldName}`)}" style="--c:${col}" title="${esc(fieldName)}${c.ch ? ` · „${esc(c.ch)}“` : ''}">${byteHex}</i>`);
       if (row.length === 16) flush();
     }
     flush();
-    return `<div class="pe-hex" aria-label="Bytes des Pakets in Hexadezimal">${html}</div>
+    // Ein einziger Tabstopp für alle Bytes (roving tabindex), weiter mit den Pfeiltasten
+    html = html.replace('tabindex="-1"', 'tabindex="0"');
+    return `<div class="pe-hex" role="group" aria-label="Bytes des Pakets in Hexadezimal. Pfeiltasten wechseln das Byte, Pos1 und Ende springen an den Rand.">${html}</div>
       <div class="pe-hexinfo" id="peHexInfo" aria-live="polite">Fahre über ein Byte oder ein Feld: Beide werden markiert.</div>`;
   }
   function linkHex(key, pin) {

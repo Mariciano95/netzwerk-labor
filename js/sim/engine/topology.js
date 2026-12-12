@@ -1128,6 +1128,9 @@ export function validateTopologyJSON(raw) {
                 d.rack.heightU > 4) {
                 return { ok: false, error: `Ungültige Bauhöhe (heightU) auf Gerät "${d.id}" (erwartet 1–4 HE).` };
             }
+            if (d.rack.u + d.rack.heightU - 1 > 48) {
+                return { ok: false, error: `Gerät "${d.id}" ragt über HE 48 hinaus (HE ${d.rack.u} + ${d.rack.heightU} HE).` };
+            }
             rack = {
                 rackId: d.rack.rackId.trim(),
                 u: d.rack.u,
@@ -1226,6 +1229,17 @@ export function validateTopologyJSON(raw) {
         if (l.cableType !== undefined &&
             (typeof l.cableType !== 'string' || !CABLE_TYPE_SET.has(l.cableType))) {
             return { ok: false, error: `Ungültiger Kabeltyp "${String(l.cableType)}" auf Link "${l.id}".` };
+        }
+        // Same media rules as when a cable is drawn in the editor
+        {
+            const da = devices.find((d) => d.id === aDev);
+            const db = devices.find((d) => d.id === bDev);
+            const ia = da.interfaces.find((x) => x.id === aIf);
+            const ib = db.interfaces.find((x) => x.id === bIf);
+            const compat = validateCableCompatibility(da.type, ia, db.type, ib, l.cableType ?? 'auto');
+            if (!compat.ok) {
+                return { ok: false, error: `Link "${l.id}": ${compat.error ?? 'Kabel passt nicht zu den Ports.'}` };
+            }
         }
         let faults;
         if (l.faults !== undefined) {

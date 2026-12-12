@@ -268,6 +268,7 @@ export interface NatTranslation {
   outsideIp: string;
   outsidePort: number;
   createdAtMs: number;
+  lastUsedMs?: number;
 }
 
 export type AclAction = 'permit' | 'deny';

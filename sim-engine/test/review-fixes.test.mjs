@@ -160,3 +160,56 @@ test('stepUntilMs does not skip pending events when the event limit is hit', () 
   sim.stepUntilMs(9000, 1);
   assert.ok(sim.getTime() < 9000);
 });
+
+test('Snapshot restore keeps the ping that waits for its DNS answer', () => {
+  const sim = createSimulation(preset('dhcp-dns-nat'));
+  sim.setDnsServer('pc-2', '8.8.8.8');
+  sim.ping('pc-2', 'web.schule.local', { count: 1, timeoutMs: 600 });
+  const snap = sim.createSnapshot('dns');
+  sim.runToIdle();
+  assert.equal(sim.restoreSnapshot(snap.id).ok, true);
+  const out = lines(sim.runToIdle(), 'pc-2');
+  assert.ok(out.some((l) => l.includes('64 Bytes von ')), out.join('\n'));
+});
+
+test('DNS: existing name without AAAA answers NOERROR, not NXDOMAIN', () => {
+  const sim = createSimulation(preset('dhcp-dns-nat'));
+  sim.setDnsServer('pc-2', '8.8.8.8');
+  sim.dnsLookup('pc-2', 'web.schule.local', 'AAAA');
+  const out = lines(sim.runToIdle(), 'pc-2');
+  assert.ok(!out.some((l) => l.includes('NXDOMAIN')), out.join('\n'));
+  assert.ok(out.some((l) => l.includes('No answer')));
+});
+
+test('ICMP errors quote the original datagram; DHCP REQUEST uses option 50', () => {
+  const sim = createSimulation(preset('ospf-acl-ipv6'));
+  sim.setLinkFaults('link-2', { mtu: 80 });
+  sim.setLinkFaults('link-3', { mtu: 80 });
+  sim.ping('pc-1', '10.0.3.20', { count: 1, timeoutMs: 300 });
+  sim.runToIdle();
+  const err = sim.getCapturedPackets().find((p) => p.protocol === 'ICMP' && /Unreach/i.test(p.label));
+  assert.ok(err, 'an ICMP error must be captured');
+  const detail = sim.getPacketDetail(err.id);
+  const icmp = detail.layers.find((l) => l.name.startsWith('ICMP'));
+  assert.ok(icmp.fields.some((f) => f.name === 'Next-Hop-MTU' && f.value.startsWith('80')));
+  assert.ok(icmp.fields.some((f) => f.name === 'Original-IP-Header' && f.value.includes('10.0.1.10 → 10.0.3.20')));
+
+  const d = createSimulation(preset('dhcp-dns-nat'));
+  d.requestDhcp('pc-1', 'eth0');
+  d.runToIdle();
+  const req = d.getCapturedPackets().find((p) => p.protocol === 'DHCP' && /Request/.test(p.label));
+  const dl = d.getPacketDetail(req.id).layers.find((l) => l.name.startsWith('DHCP'));
+  assert.ok(dl.fields.some((f) => f.name.startsWith('Option 50')));
+});
+
+test('Rack: a device may not reach past HE 48; NAT entries expire', () => {
+  const sim = createSimulation(preset('dhcp-dns-nat'));
+  assert.equal(sim.setDeviceRack('srv-1', { rackId: 'rack-9', u: 48, heightU: 4 }).ok, false);
+  assert.equal(sim.setDeviceRack('srv-1', { rackId: 'rack-9', u: 45, heightU: 4 }).ok, true);
+
+  sim.ping('pc-2', '8.8.8.8', { count: 1, timeoutMs: 400 });
+  sim.runToIdle();
+  assert.ok(sim.getNatTranslations('r-1').some((t) => t.protocol === 'ICMP'), 'ICMP translation expected');
+  sim.tick(61_000);
+  assert.ok(!sim.getNatTranslations('r-1').some((t) => t.protocol === 'ICMP'), 'ICMP translation must expire after 60 s');
+});

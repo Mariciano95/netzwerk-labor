@@ -17,6 +17,20 @@ export interface WireIcmpInput {
   seq: number;
   origId?: number;
   origSeq?: number;
+  /** For type 3 / 11 errors: the offending datagram (RFC 792 quotes its IP header + 8 bytes) */
+  orig?: WireIcmpOrig;
+  /** Type 3 code 4: MTU of the next hop (RFC 1191) */
+  nextHopMtu?: number;
+}
+
+export interface WireIcmpOrig {
+  srcIp: string;
+  dstIp: string;
+  ttl: number;
+  /** IP protocol number: 1 ICMP, 6 TCP, 17 UDP */
+  proto: number;
+  srcPort?: number;
+  dstPort?: number;
 }
 
 export interface WireDhcpInput {
@@ -403,17 +417,22 @@ function encodeDhcpPayload(dhcp: WireDhcpInput): Uint8Array {
           ? 3
           : 5;
   opts.push(53, 1, msgCode);
-  if (dhcp.mask && isValidIpv4(dhcp.mask)) {
+  const isRequest = dhcp.msgType === 'request';
+  // A REQUEST names the wanted address in option 50 (RFC 2131 4.3.2); the lease options come from the server
+  if (isRequest && dhcp.offeredIp && isValidIpv4(dhcp.offeredIp)) {
+    opts.push(50, 4, ...parseIpv4Bytes(dhcp.offeredIp));
+  }
+  if (!isRequest && dhcp.mask && isValidIpv4(dhcp.mask)) {
     opts.push(1, 4, ...parseIpv4Bytes(dhcp.mask));
   }
-  if (dhcp.gateway && isValidIpv4(dhcp.gateway)) {
+  if (!isRequest && dhcp.gateway && isValidIpv4(dhcp.gateway)) {
     opts.push(3, 4, ...parseIpv4Bytes(dhcp.gateway));
   }
-  if (dhcp.dns && isValidIpv4(dhcp.dns)) {
+  if (!isRequest && dhcp.dns && isValidIpv4(dhcp.dns)) {
     opts.push(6, 4, ...parseIpv4Bytes(dhcp.dns));
   }
-  if (dhcp.leaseTimeSec) {
-    const lt = Math.max(60, Math.floor(dhcp.leaseTimeSec));
+  if (!isRequest && dhcp.leaseTimeSec) {
+    const lt = Math.max(1, Math.floor(dhcp.leaseTimeSec));
     opts.push(51, 4, (lt >>> 24) & 0xff, (lt >>> 16) & 0xff, (lt >>> 8) & 0xff, lt & 0xff);
   }
   if (dhcp.serverIp && isValidIpv4(dhcp.serverIp)) {
@@ -428,10 +447,10 @@ function encodeDhcpPayload(dhcp: WireDhcpInput): Uint8Array {
   buf[3] = 0; // HOPS
   writeU32(buf, 4, dhcp.xid >>> 0);
   writeU16(buf, 10, dhcp.msgType === 'discover' ? 0x8000 : 0x0000); // Broadcast flag
-  if (dhcp.offeredIp && isValidIpv4(dhcp.offeredIp)) {
-    buf.set(parseIpv4Bytes(dhcp.offeredIp), 16); // yiaddr
+  if (!isRequest && dhcp.offeredIp && isValidIpv4(dhcp.offeredIp)) {
+    buf.set(parseIpv4Bytes(dhcp.offeredIp), 16); // yiaddr: only in OFFER / ACK
   }
-  if (dhcp.serverIp && isValidIpv4(dhcp.serverIp)) {
+  if (!isRequest && dhcp.serverIp && isValidIpv4(dhcp.serverIp)) {
     buf.set(parseIpv4Bytes(dhcp.serverIp), 20); // siaddr
   }
   buf.set(parseMacBytes(dhcp.clientMac), 28); // chaddr
@@ -541,7 +560,36 @@ function encodeUdpDatagram(srcPort: number, dstPort: number, payload: Uint8Array
 
 function encodeIcmpv4Payload(icmp: WireIcmpInput, payloadSize?: number): Uint8Array {
   const isError = icmp.type === 3 || icmp.type === 11;
-  const dataLen = payloadSize ?? (isError ? 8 : 64);
+  if (isError) {
+    // RFC 792: 4 unused bytes (next-hop MTU for 3/4), then original IP header + first 8 data bytes
+    const buf = new Uint8Array(8 + 20 + 8);
+    buf[0] = icmp.type & 0xff;
+    buf[1] = icmp.code & 0xff;
+    if (icmp.type === 3 && icmp.code === 4 && icmp.nextHopMtu) writeU16(buf, 6, icmp.nextHopMtu & 0xffff);
+    const o = icmp.orig;
+    const ip = 8;
+    buf[ip] = 0x45;
+    writeU16(buf, ip + 2, o?.proto === 1 ? 84 : 40);
+    buf[ip + 8] = (o?.ttl ?? 1) & 0xff;
+    buf[ip + 9] = (o?.proto ?? 1) & 0xff;
+    if (o) {
+      buf.set(parseIpv4Bytes(o.srcIp), ip + 12);
+      buf.set(parseIpv4Bytes(o.dstIp), ip + 16);
+    }
+    writeU16(buf, ip + 10, internetChecksum(buf, ip, 20));
+    const d = ip + 20;
+    if (!o || o.proto === 1) {
+      buf[d] = 8; // the quoted Echo Request
+      writeU16(buf, d + 4, (icmp.origId ?? icmp.id) & 0xffff);
+      writeU16(buf, d + 6, (icmp.origSeq ?? icmp.seq) & 0xffff);
+    } else {
+      writeU16(buf, d, (o.srcPort ?? 0) & 0xffff);
+      writeU16(buf, d + 2, (o.dstPort ?? 0) & 0xffff);
+    }
+    writeU16(buf, 2, internetChecksum(buf));
+    return buf;
+  }
+  const dataLen = payloadSize ?? 64;
   const buf = new Uint8Array(8 + dataLen);
   buf[0] = icmp.type & 0xff;
   buf[1] = icmp.code & 0xff;
@@ -1046,6 +1094,14 @@ function decodeDhcpLayer(bytes: Uint8Array, offset: number, length: number): Dec
           offset: pos,
           length: 2 + optLen,
         });
+      } else if ((optCode === 50 || optCode === 54) && optLen === 4 && valStart + 4 <= end) {
+        fields.push({
+          name: optCode === 50 ? 'Option 50 (Gewünschte IP)' : 'Option 54 (Server-ID)',
+          value: formatIpv4Bytes(bytes, valStart),
+          desc: optCode === 50 ? 'Diese Adresse möchte der Client haben' : 'Welcher DHCP-Server antwortet bzw. gemeint ist',
+          offset: pos,
+          length: 2 + optLen,
+        });
       }
       pos += 2 + optLen;
     }
@@ -1106,7 +1162,15 @@ function decodeL4AndL7(
       summary: `${typeName}${type === 8 || type === 0 ? ` · Seq #${seq}` : ''}`,
       offset,
       length,
-      fields: [
+      fields: (type === 3 || type === 11) && length >= 36 ? [
+        { name: 'Typ / Code', value: `${type} / ${code} (${typeName})`, desc: 'ICMP-Nachrichtentyp und Untercode', offset, length: 2 },
+        { name: 'Prüfsumme', value: hex16(csum), desc: 'RFC 1071 16-Bit-Prüfsumme über Header und Nutzdaten', offset: offset + 2, length: 2 },
+        type === 3 && code === 4
+          ? { name: 'Next-Hop-MTU', value: `${seq} Bytes`, desc: 'So groß darf das Paket auf dem nächsten Link höchstens sein (RFC 1191)', offset: offset + 4, length: 4 }
+          : { name: 'Ungenutzt', value: '0', desc: 'Bei diesem Typ immer null', offset: offset + 4, length: 4 },
+        { name: 'Original-IP-Header', value: `${formatIpv4Bytes(bytes, offset + 20)} → ${formatIpv4Bytes(bytes, offset + 24)}, TTL ${bytes[offset + 16]}, Protokoll ${bytes[offset + 17]}`, desc: 'Kopf des Pakets, das den Fehler ausgelöst hat', offset: offset + 8, length: 20 },
+        { name: 'Original-Daten (8 Bytes)', value: bytes[offset + 17] === 1 ? `Echo Request id ${readU16(bytes, offset + 32)}, seq ${readU16(bytes, offset + 34)}` : `Ports ${readU16(bytes, offset + 28)} → ${readU16(bytes, offset + 30)}`, desc: 'Erste 8 Bytes der Nutzdaten: daran erkennt der Absender die betroffene Verbindung', offset: offset + 28, length: 8 },
+      ] : [
         { name: 'Typ / Code', value: `${type} / ${code} (${typeName})`, desc: 'ICMP-Nachrichtentyp und Untercode', offset, length: 2 },
         { name: 'Prüfsumme', value: hex16(csum), desc: 'RFC 1071 16-Bit-Prüfsumme über Header und Nutzdaten', offset: offset + 2, length: 2 },
         { name: 'Identifier', value: String(id), desc: 'Ordnet Ping-Antworten der Sitzung zu', offset: offset + 4, length: 2 },
