@@ -2171,21 +2171,26 @@ export function createSimulation(initial) {
             const prefix = maskToPrefix(r.mask);
             let ifaceId;
             let ifaceName;
+            // A static route leaves the table while its exit interface (or the connected
+            // network of its next hop) is down, as on real routers
             if (r.iface) {
                 const found = getInterfaceRef(device, r.iface);
                 if (found) {
+                    if (!isInterfaceOperational(device, found))
+                        continue;
                     ifaceId = found.id;
                     ifaceName = found.name;
                 }
             }
             else if (r.nextHop) {
                 // Resolve outgoing interface from connected subnets containing nextHop
-                for (const iface of device.interfaces) {
-                    if (iface.up && iface.ip && iface.mask && isInSubnet(r.nextHop, iface.ip, iface.mask)) {
-                        ifaceId = iface.id;
-                        ifaceName = iface.name;
-                        break;
-                    }
+                const candidates = device.interfaces.filter((iface) => iface.ip && iface.mask && isInSubnet(r.nextHop, iface.ip, iface.mask));
+                const live = candidates.find((iface) => isInterfaceOperational(device, iface));
+                if (candidates.length && !live)
+                    continue;
+                if (live) {
+                    ifaceId = live.id;
+                    ifaceName = live.name;
                 }
             }
             routes.push({
@@ -2257,7 +2262,7 @@ export function createSimulation(initial) {
     function computeRoutes6(device) {
         const routes = [];
         for (const iface of device.interfaces) {
-            if (!iface.up || !iface.ipv6)
+            if (!iface.ipv6 || !isInterfaceOperational(device, iface))
                 continue;
             const parsed = parseIpv6Cidr(iface.ipv6);
             if (!parsed)
@@ -2280,25 +2285,28 @@ export function createSimulation(initial) {
             if (r.iface) {
                 const found = getInterfaceRef(device, r.iface);
                 if (found) {
+                    if (!isInterfaceOperational(device, found))
+                        continue;
                     ifaceId = found.id;
                     ifaceName = found.name;
                 }
             }
             else if (r.nextHop) {
                 if (isIpv6LinkLocal(r.nextHop)) {
-                    const firstUp = device.interfaces.find((i) => i.up && (i.ipv6 || getInterfaceLinkLocal(device, i)));
+                    const firstUp = device.interfaces.find((i) => isInterfaceOperational(device, i) && (i.ipv6 || getInterfaceLinkLocal(device, i)));
                     if (firstUp) {
                         ifaceId = firstUp.id;
                         ifaceName = firstUp.name;
                     }
                 }
                 else {
-                    for (const iface of device.interfaces) {
-                        if (iface.up && iface.ipv6 && ipv6InPrefix(r.nextHop, iface.ipv6)) {
-                            ifaceId = iface.id;
-                            ifaceName = iface.name;
-                            break;
-                        }
+                    const candidates = device.interfaces.filter((iface) => iface.ipv6 && ipv6InPrefix(r.nextHop, iface.ipv6));
+                    const live = candidates.find((iface) => isInterfaceOperational(device, iface));
+                    if (candidates.length && !live)
+                        continue;
+                    if (live) {
+                        ifaceId = live.id;
+                        ifaceName = live.name;
                     }
                 }
             }
@@ -2584,10 +2592,32 @@ export function createSimulation(initial) {
             return Boolean(conn && isDataLinkUp(conn.link));
         }
         if (iface.isSvi) {
-            return true;
+            // An SVI is up only while its VLAN exists and at least one forwarding port carries it
+            const vlanId = iface.vlanId;
+            if (vlanId === undefined || !(device.vlans ?? [{ id: 1 }]).some((v) => v.id === vlanId))
+                return false;
+            return device.interfaces.some((port) => {
+                if (isLogicalInterface(port) || !port.up || port.media === 'console')
+                    return false;
+                const carries = (port.switchportMode ?? 'access') === 'trunk'
+                    ? port.allowedVlans === undefined || port.allowedVlans === 'all' || port.allowedVlans.includes(vlanId)
+                    : (port.accessVlan ?? 1) === vlanId;
+                if (!carries)
+                    return false;
+                const conn = getLinkForPort(device.id, port.id);
+                return Boolean(conn && isLinkPeerUp(conn));
+            });
         }
         const conn = getLinkForPort(device.id, iface.id);
-        return Boolean(conn && isDataLinkUp(conn.link));
+        return Boolean(conn && isLinkPeerUp(conn));
+    }
+    /** Link usable for data and the far-end port administratively up. */
+    function isLinkPeerUp(conn) {
+        if (!isDataLinkUp(conn.link))
+            return false;
+        const peerDev = getDeviceRef(conn.peerDeviceId);
+        const peerIf = peerDev ? getInterfaceRef(peerDev, conn.peerIfaceId) : undefined;
+        return Boolean(peerIf && peerIf.up);
     }
     function transmitPhysicalFrame(device, physIface, frame) {
         if (!isDevicePowered(device))
@@ -3444,14 +3474,19 @@ export function createSimulation(initial) {
                 finishDnsSession(matchedSession, dns.resolvedIp ?? null);
             }
             else {
-                emitDecision(device.id, 'dns-resolved', 'DNS', `DNS: ${dns.qname} (NXDOMAIN)`, `DNS-Server ${ipv4.srcIp} kennt keinen ${dns.qtype}-Eintrag für "${dns.qname}" (NXDOMAIN)`, summary);
+                // NOERROR without answers = the name exists, only not with this record type (NODATA)
+                const noData = dns.status === 'NOERROR';
+                const code = noData ? 'NODATA' : 'NXDOMAIN';
+                emitDecision(device.id, 'dns-resolved', 'DNS', `DNS: ${dns.qname} (${code})`, noData
+                    ? `DNS-Server ${ipv4.srcIp}: "${dns.qname}" existiert, hat aber keinen ${dns.qtype}-Eintrag (NOERROR ohne Antwort)`
+                    : `DNS-Server ${ipv4.srcIp} kennt den Namen "${dns.qname}" nicht (NXDOMAIN)`, summary);
                 emitCliOutput(device.id, [
                     `Server:    ${ipv4.srcIp}`,
                     `Address:   ${ipv4.srcIp}#53`,
                     '',
-                    `** server can't find ${dns.qname}: NXDOMAIN`,
+                    noData ? `*** ${dns.qname}: kein ${dns.qtype}-Eintrag (NODATA)` : `** server can't find ${dns.qname}: NXDOMAIN`,
                 ]);
-                finishDnsSession(matchedSession, null);
+                finishDnsSession(matchedSession, null, code);
             }
         }
     }
@@ -3517,7 +3552,7 @@ export function createSimulation(initial) {
             // Third step of the handshake.
             replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'ACK', tcp.sessionId, isIpv6);
             const isHttp = session.dstPort === 80 || session.dstPort === 443 || session.dstPort === 8080;
-            const msg = `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN → SYN-ACK → ACK, RTT=${rtt.toFixed(1)} ms)${isHttp ? ' — HTTP/1.1 200 OK' : ''}`;
+            const msg = `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN → SYN-ACK → ACK, RTT=${rtt.toFixed(1)} ms)${isHttp ? ' — Web-Port offen. Der Simulator modelliert nur den TCP-Aufbau, keine HTTP-Anfrage.' : ''}`;
             emitCliOutput(device.id, [msg]);
         }
     }
@@ -3564,7 +3599,7 @@ export function createSimulation(initial) {
             }
             return;
         }
-        if (ic.type === 'unreachable' || ic.type === 'time-exceeded') {
+        if (ic.type === 'unreachable' || ic.type === 'time-exceeded' || ic.type === 'packet-too-big') {
             for (const session of pingSessions.values()) {
                 if (!session.finished &&
                     session.isIpv6 &&
@@ -3575,7 +3610,11 @@ export function createSimulation(initial) {
                     session.answeredSeqs.add(ic.seq);
                     session.completed += 1;
                     emitCliOutput(device.id, [
-                        `Von ${ipv6.srcIp} icmp_seq=${ic.seq}: ${ic.type === 'time-exceeded' ? 'Hop-Limit überschritten' : 'Ziel nicht erreichbar'}`,
+                        `Von ${ipv6.srcIp} icmp_seq=${ic.seq}: ${ic.type === 'time-exceeded'
+                            ? 'Hop-Limit überschritten'
+                            : ic.type === 'packet-too-big'
+                                ? `Paket zu groß (MTU ${ic.mtu ?? 1280}). IPv6-Router fragmentieren nicht, der Absender muss kleinere Pakete senden.`
+                                : 'Ziel nicht erreichbar'}`,
                     ]);
                     maybeFinishPing(session);
                     return;
@@ -4403,7 +4442,8 @@ export function createSimulation(initial) {
                     }
                 }
                 if (frameVlan !== null) {
-                    const svi = device.interfaces.find((i) => i.isSvi && i.up && i.vlanId === frameVlan);
+                    // A deleted VLAN takes its SVI down: no delivery, no MAC learning
+                    const svi = device.interfaces.find((i) => i.isSvi && i.vlanId === frameVlan && isInterfaceOperational(device, i));
                     if (svi) {
                         // Learn source MAC on ingress logical port in frameVlan
                         const inLogical = getLogicalPortId(device.id, ingressIf);
@@ -4440,10 +4480,11 @@ export function createSimulation(initial) {
                 handleSwitchReceive(device, ingressIf, item.frame, true);
                 return;
             }
-            const ownMac = device.interfaces.some((i) => i.up && i.mac === item.frame.dstMac);
+            const liveIf = (i) => i.up && (!i.isSvi || isInterfaceOperational(device, i));
+            const ownMac = device.interfaces.some((i) => liveIf(i) && i.mac === item.frame.dstMac);
             const isArpForSelf = item.frame.ethType === 'ARP' &&
                 item.frame.arp?.op === 'request' &&
-                device.interfaces.some((i) => i.up && i.ip === item.frame.arp?.targetIp);
+                device.interfaces.some((i) => liveIf(i) && i.ip === item.frame.arp?.targetIp);
             if (!ingressIf.ip && !ownMac && !isArpForSelf) {
                 handleSwitchReceive(device, ingressIf, item.frame, true);
                 return;
@@ -4748,9 +4789,9 @@ export function createSimulation(initial) {
         emitCliOutput(session.deviceId, [
             `DNS-Zeitüberschreitung: keine Antwort von ${session.serverIp} für "${session.qname}" (${session.qtype}).`,
         ]);
-        finishDnsSession(session, null);
+        finishDnsSession(session, null, 'TIMEOUT');
     }
-    function finishDnsSession(session, resolvedIp) {
+    function finishDnsSession(session, resolvedIp, failure = 'NXDOMAIN') {
         if (session.onResolved) {
             session.onResolved(resolvedIp);
             return;
@@ -4764,7 +4805,13 @@ export function createSimulation(initial) {
             if (ok)
                 startPingResolved(dev, resolvedIp, false, f.opts);
             else
-                emitCliOutput(dev.id, [`Ping abgebrochen: Hostname "${f.target}" nicht gefunden (NXDOMAIN).`]);
+                emitCliOutput(dev.id, [
+                    failure === 'NODATA'
+                        ? `Ping abgebrochen: "${f.target}" hat keinen A-Eintrag (nur andere Einträge, z. B. AAAA). Versuche ping6.`
+                        : failure === 'TIMEOUT'
+                            ? `Ping abgebrochen: DNS-Server antwortet nicht.`
+                            : `Ping abgebrochen: Hostname "${f.target}" nicht gefunden (NXDOMAIN).`,
+                ]);
         }
         else {
             if (ok)
@@ -4782,22 +4829,33 @@ export function createSimulation(initial) {
             `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} fehlgeschlagen (Zeitüberschreitung oder durch ACL blockiert).`,
         ]);
     }
+    /** Remove what a DHCP lease configured on the client. Returns the device if anything changed. */
+    function releaseDhcpClientLease(key) {
+        const lease = dhcpClientLeases.get(key);
+        if (!lease)
+            return null;
+        dhcpClientLeases.delete(key);
+        const dev = getDeviceRef(lease.deviceId);
+        const iface = dev ? getInterfaceRef(dev, lease.ifaceId) : undefined;
+        if (!dev || !iface || iface.ip !== lease.ip)
+            return null;
+        delete iface.ip;
+        delete iface.mask;
+        if (lease.gateway && dev.routes) {
+            dev.routes = dev.routes.filter((r) => !(r.dst === '0.0.0.0' && r.mask === '0.0.0.0' && r.nextHop === lease.gateway));
+        }
+        if (lease.dns && dev.dnsServer === lease.dns)
+            delete dev.dnsServer;
+        return { dev, iface, ip: lease.ip };
+    }
     function expireDhcpClientLeases() {
         for (const [key, lease] of dhcpClientLeases) {
             if (timeMs < lease.expiresAtMs)
                 continue;
-            dhcpClientLeases.delete(key);
-            const dev = getDeviceRef(lease.deviceId);
-            const iface = dev ? getInterfaceRef(dev, lease.ifaceId) : undefined;
-            if (!dev || !iface || iface.ip !== lease.ip)
+            const released = releaseDhcpClientLease(key);
+            if (!released)
                 continue;
-            delete iface.ip;
-            delete iface.mask;
-            if (lease.gateway && dev.routes) {
-                dev.routes = dev.routes.filter((r) => !(r.dst === '0.0.0.0' && r.mask === '0.0.0.0' && r.nextHop === lease.gateway));
-            }
-            if (lease.dns && dev.dnsServer === lease.dns)
-                delete dev.dnsServer;
+            const { dev, iface } = released;
             emitCliOutput(dev.id, [
                 `DHCP-Lease für ${lease.ip} auf ${iface.name} abgelaufen — Adresse, Gateway und DNS entfernt. Neu anfordern mit dhclient.`,
             ]);
@@ -5587,6 +5645,10 @@ export function createSimulation(initial) {
                 if (!patch.name || !patch.name.trim())
                     return null;
                 nextName = patch.name.trim();
+                // A name that is another interface's id or name would make references ambiguous
+                const clash = dev.interfaces.some((other) => other !== iface && (other.id === nextName || other.name === nextName));
+                if (clash)
+                    return null;
             }
             let nextDhcp = iface.dhcp;
             if ('dhcp' in patch) {
@@ -5600,6 +5662,10 @@ export function createSimulation(initial) {
             }
             const l2Affected = nextUp !== iface.up || nextMac !== iface.mac;
             const l3Affected = nextIp !== iface.ip || nextMask !== iface.mask || nextUp !== iface.up;
+            // A manual address (or switching DHCP off) ends the DHCP binding, so the old
+            // lease timer can no longer remove the new static address
+            if ('ip' in patch || nextDhcp === false)
+                dhcpClientLeases.delete(`${dev.id}|${iface.id}`);
             if (nextIp && nextMask) {
                 iface.ip = nextIp;
                 iface.mask = nextMask;
@@ -6855,6 +6921,10 @@ export function createSimulation(initial) {
             return collected;
         },
         resetRuntime() {
+            // Leases vanish with the server state, so clients give their DHCP addresses back
+            // (otherwise two clients could end up with the same address after the reset)
+            for (const key of Array.from(dhcpClientLeases.keys()))
+                releaseDhcpClientLease(key);
             clearRuntimeState();
             lastOspfSnapshot = '';
             recomputeL2Topology(false);

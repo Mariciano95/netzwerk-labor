@@ -180,6 +180,8 @@ function defaultStore() {
     autosave: null,
     savedTopologies: [],
     labs: {},
+    // Work in progress per lab ("lab:<id>"); the sandbox has its own slot (autosave)
+    drafts: {},
     prefs: { dialect: 'standard', mode: 'realtime', speed: 1 },
   };
 }
@@ -232,6 +234,13 @@ function sanitizeStore(raw) {
         if (typeof val.solvedAt === 'string') entry.solvedAt = val.solvedAt;
         base.labs[k] = entry;
       }
+    }
+  }
+  if (isObj(raw.drafts)) {
+    for (const [k, topo] of Object.entries(raw.drafts).slice(0, 30)) {
+      if (!/^lab:[\w-]+$/.test(k)) continue;
+      const v = validateTopologyJSON(topo);
+      if (v.ok) base.drafts[k] = v.data;
     }
   }
   if (isObj(raw.prefs)) {
@@ -305,6 +314,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   let undoStack = [];
   let redoStack = [];
   let autosaveTimer = 0;
+  // Where the current topology is saved: 'sandbox', 'lab:<id>' or null (templates are not saved)
+  let saveSlot = 'sandbox';
   let clockRaf = 0;
   let lastFrameMs = 0;
   let hintTimer = 0;
@@ -760,6 +771,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     },
     onResetLab() {
       if (!activeLab) return;
+      if (store.drafts) delete store.drafts[`lab:${activeLab.id}`];
       applyTopologySnapshot(clone(activeLab.startTopology), { refit: true, clearHistory: true });
       labPanel.setLab(activeLab, store.labs[activeLab.id] || null, labPanelOpts(activeLab));
       setCanvasHint(`Lab „${activeLab.title}“ auf den Ausgangszustand zurückgesetzt.`, 2600);
@@ -1159,15 +1171,33 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     setCanvasHint('Änderung wiederhergestellt.', 1600);
   }
 
+  function saveNow() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+    if (saveSlot === 'sandbox') store.autosave = clone(sim.getTopology());
+    else if (saveSlot?.startsWith('lab:')) {
+      if (!store.drafts) store.drafts = {};
+      store.drafts[saveSlot] = clone(sim.getTopology());
+    }
+    store.prefs.mode = simMode;
+    store.prefs.speed = speed;
+    store.prefs.dialect = currentDialect();
+    writeStore(store);
+  }
+
   function scheduleAutosave() {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(() => {
-      if (!activeLab) store.autosave = clone(sim.getTopology());
-      store.prefs.mode = simMode;
-      store.prefs.speed = speed;
-      store.prefs.dialect = currentDialect();
-      writeStore(store);
-    }, 350);
+    autosaveTimer = setTimeout(saveNow, 350);
+  }
+
+  // Write a pending change to the slot it belongs to before switching slots
+  function flushAutosave() {
+    if (autosaveTimer) saveNow();
+  }
+
+  function switchSlot(slot) {
+    flushAutosave();
+    saveSlot = slot;
   }
 
   function applyTopologySnapshot(topo, { refit = true, clearHistory = false } = {}) {
@@ -1625,7 +1655,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (existingIdx >= 0) store.savedTopologies[existingIdx] = entry;
     else store.savedTopologies.unshift(entry);
     store.savedTopologies = store.savedTopologies.slice(0, 20);
-    if (!activeLab) store.autosave = topo;
+    if (saveSlot === 'sandbox') store.autosave = topo;
     writeStore(store);
     onProgressChange?.();
     setCanvasHint(`„${name}“ lokal gespeichert (${store.savedTopologies.length} gesichert).`, 2600);
@@ -1744,7 +1774,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
   /* ---------- Rechte Tabs (Aufgabe / Konfig / Konsole / Protokoll / Werkzeuge) ---------- */
   const tablist = $('.sim-tabs .pe-seg', view);
-  function setActiveTab(tab) {
+  function setActiveTab(tab, { focusTerminal = true } = {}) {
     if (tab === 'lab' && !activeLab) tab = 'config';
     activeTab = tab;
     closePacketInspector();
@@ -1762,7 +1792,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (tab === 'config') renderInspector();
     else if (tab === 'console') {
       syncTerminalDevice();
-      requestAnimationFrame(() => terminal.focus());
+      // Arrow keys on the tab list keep focus there, so the user can move on to the next tab
+      if (focusTerminal) requestAnimationFrame(() => terminal.focus());
     } else if (tab === 'log') {
       renderLogPanel();
     } else if (tab === 'tools') {
@@ -1786,7 +1817,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (next < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    setActiveTab(tabs[next].dataset.tab);
+    setActiveTab(tabs[next].dataset.tab, { focusTerminal: false });
     tabs[next].focus();
   });
 
@@ -4335,18 +4366,28 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       if (activeView !== targetView) {
         setActiveView(targetView);
       }
-      applyTopologySnapshot(clone(lab.startTopology), { refit: true, clearHistory: true });
+      switchSlot(`lab:${lab.id}`);
+      const savedDraft = store.drafts?.[`lab:${lab.id}`];
+      // Only a draft that differs from the start counts as "your last state"
+      const draft = savedDraft && JSON.stringify(savedDraft) !== JSON.stringify(validateTopologyJSON(clone(lab.startTopology)).data ?? lab.startTopology)
+        ? savedDraft
+        : null;
+      applyTopologySnapshot(clone(draft || lab.startTopology), { refit: true, clearHistory: true });
       labPanel.setLab(lab, store.labs[lab.id] || null, labPanelOpts(lab));
       setActiveTab('lab');
+      if (draft) setCanvasHint('Dein letzter Stand in diesem Lab ist wiederhergestellt. „Zurücksetzen“ lädt den Ausgangszustand.', 3600);
     } else {
       exitLabMode();
       const preset = starterById(rawId);
       if (preset) {
-        loadedFromLab = false;
+        // Templates always open fresh and never overwrite the sandbox
+        switchSlot(null);
+        loadedFromLab = true;
         $('#simCrumbMode', view).textContent = preset.title;
         document.title = `${preset.title} · Simulator · Netzwerk Labor`;
         applyTopologySnapshot(preset.topology, { refit: true, clearHistory: true });
       } else {
+        switchSlot('sandbox');
         $('#simCrumbMode', view).textContent = 'Sandkasten';
         document.title = 'Sandkasten · Simulator · Netzwerk Labor';
         // Nach einem Lab-Besuch Sandbox-Autosave wiederherstellen; beim Erstbesuch 'two-subnets' laden
@@ -4379,6 +4420,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
   function hide() {
     if (view.hidden) return;
+    flushAutosave();
     stopClockLoop();
     closePacketInspector();
     canvas.clearAnimations();
@@ -4466,7 +4508,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     if (nextState !== undefined) writeStore(store);
     simMode = store.prefs.mode || 'realtime';
     speed = store.prefs.speed || 1;
-    if (store.autosave && !activeLab) {
+    if (store.autosave && saveSlot === 'sandbox') {
       loadedFromLab = false;
       applyTopologySnapshot(store.autosave, { refit: !view.hidden, clearHistory: true });
     }
@@ -4616,6 +4658,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           return;
         }
         exitLabMode();
+        switchSlot('sandbox');
         loadedFromLab = false;
         store.autosave = res.data;
         writeStore(store);
@@ -4632,6 +4675,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         const item = store.savedTopologies.find((s) => s.id === btn.dataset.openSaved);
         if (!item) return;
         exitLabMode();
+        switchSlot('sandbox');
         loadedFromLab = false;
         store.autosave = clone(item.topology);
         writeStore(store);

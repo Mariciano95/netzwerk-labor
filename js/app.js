@@ -567,13 +567,15 @@ function setAuto(on) {
     auto.since = performance.now();
     auto.lastT = stage?.t ?? 0;
     auto.looped = false;
-    if (stage?.paused) $('#pauseBtn').click();
+    // With reduced motion a step shows a still frame: Auto then only waits for the reading time
+    if (stage?.paused && !stage.staticFrame) $('#pauseBtn').click();
     autoTimer = setInterval(() => {
-      if (!auto.on || cur.view !== 'lesson' || !stage || stage.paused || document.hidden) return;
+      if (!auto.on || cur.view !== 'lesson' || !stage || document.hidden) return;
+      if (stage.paused && !stage.staticFrame) return;
       const t = stage.t;
       if (t < auto.lastT - 0.05) auto.looped = true;
       auto.lastT = t;
-      const animDone = !(Number.isFinite(stage.cycle) && stage.cycle > 0) || auto.looped;
+      const animDone = stage.staticFrame === true || !(Number.isFinite(stage.cycle) && stage.cycle > 0) || auto.looped;
       if (!animDone || performance.now() - auto.since < auto.read) return;
       if (auto.last) { setAuto(false); return; }
       auto.since = performance.now() + 1e9;
@@ -939,7 +941,7 @@ function showLesson(lesson, step, corrected) {
   document.title = `${lesson.title} · Netzwerk Labor`;
   const s = lesson.steps[Math.min(step, lesson.steps.length - 1)];
   if (!quiz && lesson.scene.type === 'net') {
-    const L = { frame: ['#a6d38b', 'Frame'], data: ['#f6b98a', 'Daten'], bcast: ['#e5534b', 'Broadcast'], reply: ['#7fc278', 'Antwort'], arp: ['#f2c14e', 'Steuerung (ARP, Hello, SYN …)'], layers: ['#93c0ef', 'Paket mit Headern'] };
+    const L = { frame: ['#a6d38b', 'Frame'], data: ['#f6b98a', 'Daten'], bcast: ['#e5534b', 'Broadcast'], mcast: ['#a78bdb', 'Multicast'], warn: ['#e8833a', 'Fehler, Angriff oder Alarm'], reply: ['#7fc278', 'Antwort'], arp: ['#f2c14e', 'Steuerung (ARP, Hello, SYN …)'], layers: ['#93c0ef', 'Paket mit Headern'] };
     const used = [...new Set((s.flows || []).map((f) => (f.layers ? 'layers' : f.kind || 'data')))];
     if (s.parcel) used.push('layers');
     $('#legend').innerHTML = [...new Set(used)].map((k) => `<span><i style="background:${L[k][0]}"></i>${L[k][1]}</span>`).join('');

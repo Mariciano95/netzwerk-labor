@@ -318,7 +318,7 @@ const automation = {
       tip: 'Merkhilfe für C-R-U-D: Create → POST, Read → GET, Update → PUT/PATCH, Delete → DELETE. Nur DELETE heißt direkt wie seine Aufgabe.' },
     { title: 'Statuscodes und Anmeldung', tag: 'PRAXIS', hi: ['adm', 'ctl'], tables: CODES, links: { 'adm-ctl': 'hot' },
       flows: [{ path: ['adm', 'ctl'], layers: ['data', 'L4'], label: 'GET ohne Token', drop: true, hop: 1.1 },
-        { path: ['ctl', 'adm'], kind: 'bcast', label: '401 Unauthorized', at: 1.6, hop: 1.1 },
+        { path: ['ctl', 'adm'], kind: 'warn', label: '401 Unauthorized', at: 1.6, hop: 1.1 },
         { path: ['adm', 'ctl'], layers: ['data', 'L4'], label: 'POST /token · Benutzer + Passwort', at: 3.0, hop: 1.1 },
         { path: ['ctl', 'adm'], kind: 'reply', label: '200 OK · Token gültig 1 h', at: 4.2, hop: 1.1 }],
       m: { FORMAT: 'JSON', VERB: 'GET · POST', CODE: '401 → 200', ZUSTAND: 'angemeldet' },

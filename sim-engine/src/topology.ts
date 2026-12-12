@@ -635,6 +635,8 @@ export function validateTopologyJSON(raw: unknown): ValidationResult<TopologyJSO
   const deviceIds = new Set<string>();
   const deviceIfaceMap = new Map<string, Set<string>>();
   const devices: DeviceSpec[] = [];
+  // rackId|u -> device id, to reject two devices in the same height unit
+  const rackSlots = new Map<string, string>();
 
   for (let i = 0; i < raw.devices.length; i++) {
     const d = raw.devices[i];
@@ -1262,7 +1264,13 @@ export function validateTopologyJSON(raw: unknown): ValidationResult<TopologyJSO
       if (d.rack.u + d.rack.heightU - 1 > 48) {
         return { ok: false, error: `Gerät "${d.id}" ragt über HE 48 hinaus (HE ${d.rack.u} + ${d.rack.heightU} HE).` };
       }
-      rack = {
+      // Two devices in the same height unit: the later one loses its slot and shows up
+      // as "not mounted" instead of being drawn on top of the other
+      const slotKeys: string[] = [];
+      for (let u = d.rack.u; u < d.rack.u + d.rack.heightU; u++) slotKeys.push(`${d.rack.rackId.trim()}|${u}`);
+      const overlaps = slotKeys.some((k) => rackSlots.has(k));
+      if (!overlaps) for (const k of slotKeys) rackSlots.set(k, String(d.id));
+      if (!overlaps) rack = {
         rackId: d.rack.rackId.trim(),
         u: d.rack.u,
         heightU: d.rack.heightU,

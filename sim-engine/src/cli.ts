@@ -137,8 +137,10 @@ function tokenize(input: string): string[] {
 
 function findInterface(device: DeviceSpec, token: string): InterfaceSpec | undefined {
   const lower = token.toLowerCase();
-  return device.interfaces.find(
-    (i) => i.name.toLowerCase() === lower || i.id.toLowerCase() === lower
+  // The displayed name wins; the internal id is only a fallback (renames cannot clash)
+  return (
+    device.interfaces.find((i) => i.name.toLowerCase() === lower) ??
+    device.interfaces.find((i) => i.id.toLowerCase() === lower)
   );
 }
 

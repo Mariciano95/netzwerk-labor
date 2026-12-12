@@ -345,11 +345,14 @@ export function createLadezeit({ icon }) {
     $('#lzIn').textContent = B(tr.inOrder);
     $('#lzWait').textContent = B(tr.waiting);
     $('#lzNextB').textContent = tr.next.toLocaleString('de-DE');
+    // Redrawing replaces the buttons: remember which cell had keyboard focus
+    const focusedSeg = document.activeElement?.closest?.('#lzCells button.lz-cell')?.dataset.seg;
     $('#lzCells').innerHTML = tr.cells.map((c) => {
       const isLostTarget = c.no === o.lose;
       const stateLabel = ({ ok: 'geliefert', wait: 'wartet', missing: 'fehlt', pending: 'unterwegs' })[c.state];
       return `<button type="button" class="lz-cell ${c.state}${isLostTarget ? ' is-lost-target' : ''}" data-seg="${c.no}" aria-pressed="${isLostTarget}" title="Klicken: dieses Segment verlieren/wiederherstellen (Byte ${c.from.toLocaleString('de-DE')}–${c.to.toLocaleString('de-DE')})"><b>${c.no}</b><small>${stateLabel}</small></button>`;
     }).join('');
+    if (focusedSeg) $('#lzCells').querySelector(`button[data-seg="${focusedSeg}"]`)?.focus({ preventScroll: true });
     root.querySelector('#lzPrev').disabled = step === 0;
     root.querySelector('#lzNext').disabled = step >= m.events.length;
   }
@@ -369,7 +372,12 @@ export function createLadezeit({ icon }) {
     root.querySelectorAll('.lz-exp').forEach((btn) => {
       btn.addEventListener('click', () => {
         const expId = btn.dataset.exp;
-        if (applyExperiment(expId)) render(root);
+        if (applyExperiment(expId)) {
+          // Shareable link to the experiment, without a new history entry
+          history.replaceState(history.state, '', `#/ladezeit?exp=${encodeURIComponent(expId)}`);
+          render(root);
+          root.querySelector(`.lz-exp[data-exp="${CSS.escape(expId)}"]`)?.focus({ preventScroll: true });
+        }
       });
     });
     $('#lzRtt').addEventListener('input', (ev) => { o.rtt = +ev.target.value; $('#lzRttV').textContent = `${o.rtt} ms`; stopAuto(root); recompute(root, true); });
@@ -393,7 +401,11 @@ export function createLadezeit({ icon }) {
       stopAuto(root);
       recompute(root, true);
     });
-    $('#lzReset').addEventListener('click', () => { Object.assign(o, DEFAULTS); activeExp = null; stopAuto(root); render(root); });
+    $('#lzReset').addEventListener('click', () => {
+      Object.assign(o, DEFAULTS); activeExp = null; stopAuto(root);
+      history.replaceState(history.state, '', '#/ladezeit');
+      render(root);
+    });
     $('#lzNext').addEventListener('click', () => { stopAuto(root); if (step < m.events.length) { step++; draw(root); } });
     $('#lzPrev').addEventListener('click', () => { stopAuto(root); if (step > 0) { step--; draw(root); } });
     $('#lzRestart').addEventListener('click', () => { stopAuto(root); step = 0; draw(root); });

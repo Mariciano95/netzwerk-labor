@@ -300,7 +300,7 @@ test('DNS (UDP/53 A/CNAME/AAAA/NXDOMAIN), NAT/PAT Overload, Hostname Ping & TCP/
   const tcpLines = tcpEvents
     .filter((e) => e.kind === 'cli:output' && e.deviceId === 'pc-2')
     .flatMap((e) => e.lines);
-  assert.ok(tcpLines.some((l) => l.includes('HTTP/1.1 200 OK')));
+  assert.ok(tcpLines.some((l) => l.includes('Web-Port offen')));
 });
 
 test('ACLs / Firewall rules, hit counters, IPv6 routing, and OSPF failover on ospf-acl-ipv6 preset', () => {
@@ -324,7 +324,7 @@ test('ACLs / Firewall rules, hit counters, IPv6 routing, and OSPF failover on os
   const httpLines = httpEvents
     .filter((e) => e.kind === 'cli:output' && e.deviceId === 'pc-1')
     .flatMap((e) => e.lines);
-  assert.ok(httpLines.some((l) => l.includes('HTTP/1.1 200 OK')));
+  assert.ok(httpLines.some((l) => l.includes('Web-Port offen')));
 
   // 3. TCP port 443 to 10.0.3.20 must hit IMPLICIT DENY
   assert.equal(sim.testTcp('pc-1', '10.0.3.20', 443).ok, true);
@@ -364,7 +364,7 @@ test('ACLs / Firewall rules, hit counters, IPv6 routing, and OSPF failover on os
     failoverTcp
       .filter((e) => e.kind === 'cli:output' && e.deviceId === 'pc-1')
       .flatMap((e) => e.lines)
-      .some((l) => l.includes('HTTP/1.1 200 OK'))
+      .some((l) => l.includes('Web-Port offen'))
   );
 
   assert.equal(sim.ping('pc-1', '2001:db8:3::20', { count: 1 }).ok, true);
@@ -425,7 +425,7 @@ test('M3 CLI commands work in Linux host shell, Standard dialect, and Classic CL
     curlEvents
       .filter((e) => e.kind === 'cli:output' && e.deviceId === 'pc-1')
       .flatMap((e) => e.lines)
-      .some((l) => l.includes('HTTP/1.1 200 OK'))
+      .some((l) => l.includes('Web-Port offen'))
   );
 
   // Standard CLI show commands on R1

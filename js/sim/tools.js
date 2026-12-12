@@ -215,10 +215,10 @@ export function createToolsPanel(
       resultHtml = `
         <div class="sim-tools-kv-grid">
           <div class="sim-tools-kv"><span class="sim-tools-kv-k">Netzadresse</span><code class="sim-tools-kv-v">${esc(info.network)}/${esc(info.prefix)}</code></div>
-          <div class="sim-tools-kv"><span class="sim-tools-kv-k">Broadcast</span><code class="sim-tools-kv-v">${esc(info.broadcast)}</code></div>
+          <div class="sim-tools-kv"><span class="sim-tools-kv-k">Broadcast</span><code class="sim-tools-kv-v">${info.hasBroadcast === false ? 'keiner (/31 und /32, RFC 3021)' : esc(info.broadcast)}</code></div>
           <div class="sim-tools-kv wide"><span class="sim-tools-kv-k">Nutzbarer Hostbereich</span><code class="sim-tools-kv-v">${esc(hostRange)}</code></div>
           <div class="sim-tools-kv"><span class="sim-tools-kv-k">Nutzbare Hosts</span><b class="sim-tools-kv-v">${esc(Number(info.usableHosts ?? 0).toLocaleString('de-DE'))} <small>(${esc(Number(info.totalAddresses ?? 0).toLocaleString('de-DE'))} ges.)</small></b></div>
-          <div class="sim-tools-kv"><span class="sim-tools-kv-k">Klasse / Bereich</span><b class="sim-tools-kv-v">Kl. ${esc(info.ipClass)} · ${info.isPrivate ? 'Privat' : 'Öffentlich'}</b></div>
+          <div class="sim-tools-kv"><span class="sim-tools-kv-k">Klasse / Bereich</span><b class="sim-tools-kv-v">Kl. ${esc(info.ipClass)} · ${esc(info.scope || (info.isPrivate ? 'Privat' : 'Öffentlich'))}</b></div>
           <div class="sim-tools-kv"><span class="sim-tools-kv-k">Subnetzmaske</span><code class="sim-tools-kv-v">${esc(info.mask)}</code></div>
           <div class="sim-tools-kv"><span class="sim-tools-kv-k">Wildcard-Maske</span><code class="sim-tools-kv-v">${esc(info.wildcard)}</code></div>
         </div>
@@ -240,11 +240,12 @@ export function createToolsPanel(
 
         ${
           vlsmTooDeep
-            ? `<div class="sim-inline-err">Präfix /${esc(info.prefix)} lässt sich nicht weiter in ${esc(vlsmCount)} nutzbare Teilnetze (≤ /30) aufteilen.</div>`
+            ? `<div class="sim-inline-err">Präfix /${esc(info.prefix)} lässt sich nicht weiter in ${esc(vlsmCount)} gleich große nutzbare Teilnetze (≤ /30) aufteilen.</div>`
             : vlsmList.length
               ? `
                 <div class="sim-tools-vlsm">
-                  <div class="sim-section-h">VLSM-Aufteilung (${esc(vlsmList.length)} Teilnetze)</div>
+                  <div class="sim-section-h">Gleich große Teilnetze (FLSM, ${esc(vlsmList.length)} Stück)</div>
+                  <p class="sim-ll-hint">Alle Teilnetze haben dieselbe Maske. VLSM hieße: unterschiedliche Masken je nach Bedarf.</p>
                   <table class="sim-mini-table">
                     <thead><tr><th>Subnetz</th><th>Hostbereich</th><th>Broadcast</th></tr></thead>
                     <tbody>
@@ -280,8 +281,8 @@ export function createToolsPanel(
         </div>
         <div class="sim-tools-actions">
           <button type="button" class="btn sm" id="simToolsAutofill">Aus gewähltem Gerät</button>
-          <div class="pe-seg sim-tools-vlsm-seg" role="group" aria-label="VLSM-Aufteilung">
-            <button type="button" data-vlsm="0"${vlsmCount === 0 ? ' class="on"' : ''}>VLSM aus</button><button type="button" data-vlsm="2"${vlsmCount === 2 ? ' class="on"' : ''}>÷2</button><button type="button" data-vlsm="4"${vlsmCount === 4 ? ' class="on"' : ''}>÷4</button><button type="button" data-vlsm="8"${vlsmCount === 8 ? ' class="on"' : ''}>÷8</button>
+          <div class="pe-seg sim-tools-vlsm-seg" role="group" aria-label="Gleich große Teilnetze">
+            <button type="button" data-vlsm="0"${vlsmCount === 0 ? ' class="on"' : ''}>Teilen aus</button><button type="button" data-vlsm="2"${vlsmCount === 2 ? ' class="on"' : ''}>÷2</button><button type="button" data-vlsm="4"${vlsmCount === 4 ? ' class="on"' : ''}>÷4</button><button type="button" data-vlsm="8"${vlsmCount === 8 ? ' class="on"' : ''}>÷8</button>
           </div>
         </div>
       </div>

@@ -157,3 +157,42 @@ test('DHCP pools reject the network and broadcast address', () => {
   assert.equal(sim.setDhcpPool('srv-1', { ...base, rangeStart: '10.0.50.255', rangeEnd: '10.0.50.255' }).ok, false);
   assert.equal(sim.setDhcpPool('srv-1', { ...base, rangeStart: '10.0.50.100', rangeEnd: '10.0.50.200' }).ok, true);
 });
+
+// Operational state (H04, H10)
+
+test('deleting a VLAN takes its management SVI down', () => {
+  const sim = start('lab-switch-mgmt');
+  cli(sim, 'sw-1', 'set interface eth1 vlan 10', 'set interface eth2 vlan 10', 'set interface vlan10 ip 192.168.1.2/24');
+  sim.execCli('pc-2', 'ping -c 1 192.168.1.2', 'standard');
+  let ev = sim.runToIdle();
+  assert.ok(ev.some((e) => e.kind === 'decision' && e.deviceId === 'pc-2' && /ICMP Reply/i.test(`${e.summary}`)), 'reachable before');
+  cli(sim, 'sw-1', 'delete vlan 10');
+  sim.resetRuntime?.();
+  sim.execCli('pc-2', 'ping -c 1 192.168.1.2', 'standard');
+  ev = sim.runToIdle();
+  assert.ok(!ev.some((e) => e.kind === 'decision' && e.deviceId === 'pc-2' && /ICMP Reply/i.test(`${e.summary}`)), 'unreachable after delete');
+  assert.ok(!sim.getRoutes('sw-1').some((r) => r.source === 'connected'));
+});
+
+test('IPv6 connected and static routes leave the table when the link goes down', () => {
+  const sim = start('lab-ipv6');
+  const link = sim.getTopology().links.find((l) => [l.a.deviceId, l.b.deviceId].includes('r-2') && [l.a.deviceId, l.b.deviceId].includes('r-1'));
+  assert.ok(sim.getIpv6Routes('r-1').some((r) => r.dst.startsWith('2001:db8:b::')));
+  sim.setLinkUp(link.id, false);
+  const r6 = sim.getIpv6Routes('r-1');
+  assert.ok(!r6.some((r) => r.dst.startsWith('2001:db8:12::')), 'connected route gone');
+  assert.ok(!r6.some((r) => r.dst.startsWith('2001:db8:b::')), 'static route via the dead link gone');
+});
+
+test('static IPv4 route disappears when the far-end port is shut down', () => {
+  const sim = start('lab-switch-mgmt');
+  assert.ok(sim.getRoutes('pc-1').some((r) => r.dst === '0.0.0.0'));
+  cli(sim, 'r-1', 'set interface eth1 down');
+  assert.ok(!sim.getRoutes('pc-1').some((r) => r.dst === '0.0.0.0'));
+});
+
+test('renaming an interface to another interface name is rejected', () => {
+  const sim = start('lab-switch-mgmt');
+  assert.equal(sim.configureInterface('r-1', 'eth0', { name: 'eth1' }), null);
+  assert.ok(sim.configureInterface('r-1', 'eth0', { name: 'wan0' }));
+});

@@ -149,6 +149,10 @@ export type SubnetInfo =
       usableHosts: number;
       ipClass: string;
       isPrivate: boolean;
+      /** Address range in words, e.g. "Privat (RFC 1918)", "Loopback", "CGNAT (RFC 6598)", "Öffentlich". */
+      scope: string;
+      /** /31 and /32 have no broadcast address (RFC 3021). */
+      hasBroadcast: boolean;
       binaryIp: string;
       binaryMask: string;
       subnets?: Array<{ cidr: string; network: string; broadcast: string; range: string }>;

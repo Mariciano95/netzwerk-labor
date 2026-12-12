@@ -49,6 +49,25 @@ function isPrivateIpv4(ipInt: number): boolean {
   return false;
 }
 
+/** Special-purpose ranges a beginner should not mistake for public addresses. */
+function ipv4Scope(ipInt: number): string {
+  const o1 = (ipInt >>> 24) & 255;
+  const o2 = (ipInt >>> 16) & 255;
+  const o3 = (ipInt >>> 8) & 255;
+  if (o1 === 0) return 'Dieses Netz (0.0.0.0/8)';
+  if (o1 === 127) return 'Loopback (127.0.0.0/8)';
+  if (isPrivateIpv4(ipInt)) return 'Privat (RFC 1918)';
+  if (o1 === 100 && o2 >= 64 && o2 <= 127) return 'CGNAT (RFC 6598)';
+  if (o1 === 169 && o2 === 254) return 'Link-Local / APIPA (169.254.0.0/16)';
+  if ((o1 === 192 && o2 === 0 && o3 === 2) || (o1 === 198 && o2 === 51 && o3 === 100) || (o1 === 203 && o2 === 0 && o3 === 113)) {
+    return 'Dokumentation (RFC 5737)';
+  }
+  if (o1 === 198 && (o2 === 18 || o2 === 19)) return 'Benchmarking (198.18.0.0/15)';
+  if (o1 >= 224 && o1 <= 239) return 'Multicast (224.0.0.0/4)';
+  if (o1 >= 240) return 'Reserviert (240.0.0.0/4)';
+  return 'Öffentlich';
+}
+
 /**
  * Pure IPv4 subnet calculator for FISI troubleshooting & VLSM planning.
  * Accepts "192.168.1.10/24", ("192.168.1.10", "255.255.255.0"), ("192.168.1.10", "/24"), or ("192.168.1.10", "24").
@@ -167,6 +186,8 @@ export function computeSubnetInfo(cidrOrIp: string, maskOpt?: string): SubnetInf
     usableHosts,
     ipClass: classifyIpv4((ipInt >>> 24) & 255),
     isPrivate: isPrivateIpv4(ipInt),
+    scope: ipv4Scope(ipInt),
+    hasBroadcast: prefix <= 30,
     binaryIp: toBinaryDotted(ipInt),
     binaryMask: toBinaryDotted(maskInt),
     ...(subnets ? { subnets } : {}),

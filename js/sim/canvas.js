@@ -1544,6 +1544,30 @@ export function createCanvas(container, callbacks = {}) {
     }
   }
 
+  // The browser took the gesture away (scroll, system dialog): undo a half-done drag
+  // instead of committing it, and never treat it as a click
+  function onPointerCancel(e) {
+    if (!pointerState || pointerState.pointerId !== e.pointerId) return;
+    const st = pointerState;
+    pointerState = null;
+    svg.classList.remove('panning', 'dragging');
+    try { svg.releasePointerCapture(e.pointerId); } catch { /* bereits freigegeben */ }
+    if (st.kind === 'drag-node' && st.moved) {
+      const rec = nodeEls.get(st.deviceId);
+      if (rec) {
+        rec.x = st.origX;
+        rec.y = st.origY;
+        rec.g.setAttribute('transform', `translate(${st.origX}, ${st.origY})`);
+        for (const [lid, lrec] of linkEls.entries()) {
+          if (lrec.link.a.deviceId === st.deviceId || lrec.link.b.deviceId === st.deviceId) updateLinkDom(lid);
+        }
+        for (const entry of lagEls) {
+          if (entry.devAId === st.deviceId || entry.devBId === st.deviceId) updateLagBadgeDom(entry);
+        }
+      }
+    }
+  }
+
   function handleCableClick(deviceId, askTargetPort) {
     const dev = topology.devices.find((d) => d.id === deviceId);
     if (!dev) return;
@@ -1674,7 +1698,7 @@ export function createCanvas(container, callbacks = {}) {
   svg.addEventListener('pointerdown', onPointerDown);
   svg.addEventListener('pointermove', onPointerMove);
   svg.addEventListener('pointerup', onPointerUp);
-  svg.addEventListener('pointercancel', onPointerUp);
+  svg.addEventListener('pointercancel', onPointerCancel);
   svg.addEventListener('wheel', onWheel, { passive: false });
 
   /* ---------- Paket-Animationen (requestAnimationFrame) ---------- */

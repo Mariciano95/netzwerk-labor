@@ -20,7 +20,7 @@ export const LAYER = {
   L3: { c: '#93c0ef', name: 'IP-Header', en: 'IP addresses' },
   L2: { c: '#a6d38b', name: 'Ethernet-Header + FCS', en: 'MAC addresses' },
 };
-export const FLOW = { arp: '#f2c14e', bcast: '#e5534b', data: '#f6b98a', reply: '#7fc278', frame: '#a6d38b' };
+export const FLOW = { arp: '#f2c14e', bcast: '#e5534b', mcast: '#a78bdb', warn: '#e8833a', data: '#f6b98a', reply: '#7fc278', frame: '#a6d38b' };
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => { x = clamp01(x); return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
@@ -182,7 +182,22 @@ export class Stage {
       this.canvas.classList.add('orbiting');
       this.setHover(null);
     });
-    this.controls.addEventListener('end', () => this.canvas.classList.remove('orbiting'));
+    this.controls.addEventListener('end', () => {
+      this.canvas.classList.remove('orbiting');
+      // After a rotation, frame the devices for the new viewing direction (the auto-framing
+      // measured them along the old one, so devices could end up outside the stage)
+      if (this.def?.type !== 'net' || !this.dir) return;
+      const now = this.camera.position.clone().sub(this.controls.target).normalize();
+      if (now.angleTo(this.dir) > 0.05) {
+        this.dir.copy(now);
+        this.fit(false);
+      }
+    });
+    // Zoomed in, the outer devices leave the frame: allow panning only then
+    this.controls.addEventListener('change', () => {
+      const pan = this.camera.zoom > 1.02;
+      if (this.controls.enablePan !== pan) this.controls.enablePan = pan;
+    });
 
     let down = null;
     // Touch-Scroll über der Bühne schützen: OrbitControls erst bei aktivem .orbit zulassen
@@ -593,7 +608,7 @@ export class Stage {
   fit(instant) {
     if (!this.h) return;
     this.measureMetrics();
-    if (this.autoDir && this.w) { this.autoDir = false; this.dir = this.bestDir(this.dir); this.camPlaced = false; }
+    if (this.autoDir && this.w) { this.autoDir = false; this.dir = this.bestDir(this.dir); this.homeDir = this.dir.clone(); this.camPlaced = false; }
     const v = this.view || { w: 12, h: 7 };
     const center = new THREE.Vector3(...(v.target || [0, 0, 0]));
     const aspect = this.w / this.h;
@@ -697,6 +712,11 @@ export class Stage {
     this.controls.enableDamping = true;
   }
   resetCamera(instant = false) {
+    // Back to the lesson's own viewing direction (a rotation may have re-framed along another one)
+    if (this.homeDir && this.dir && this.homeDir.angleTo(this.dir) > 1e-3) {
+      this.dir.copy(this.homeDir);
+      this.fit(true);
+    }
     if (!this.fhWant) return;
     if (instant || this.motion.matches) {
       this.cameraTween = null;
@@ -753,6 +773,7 @@ export class Stage {
     this.dev = {}; this.links = []; this.flows = []; this.extra = null; this.pickables = []; this.hoverMeshes = [];
     this.def = def;
     this.dir = new THREE.Vector3(...(def.view?.dir || [0.38, 1.1, 1.3])).normalize();
+    this.homeDir = this.dir.clone();
     this.paused = this.motion.matches;
     if (def.type === 'net') this.buildNet(def);
     this.autoDir = def.type === 'net' && !def.view?.dir && !!this.host.closest('.pe');
@@ -1386,13 +1407,41 @@ export class Stage {
       rows: tb.rows.filter((r) => Array.isArray(r) || (r.at || 0) <= t).map((r) => (Array.isArray(r) ? r : r.c)),
       later: tb.rows.filter((r) => !Array.isArray(r) && (r.at || 0) > t).length,
     } : null;
-    const flows = (this.flows.length ? this.flows : (s.flows || [])).filter((f) => f.path.includes(id)).map((f) => {
-      const i = f.path.indexOf(id), last = f.path.length - 1;
-      const role = f.drop && i === last ? 'verwirft' : i === 0 ? 'sendet' : i === last ? 'empfängt' : 'leitet weiter';
-      const at = f.at ?? 0, total = f.total ?? 0;
-      const state = t < at ? 'gleich' : t < at + total ? 'läuft' : 'fertig';
-      return { role, state, label: String(f.label || f.labels?.[0] || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
-    });
+    const clean = (x) => String(x || '').replace(/<[^>]*>/g, '');
+    const flows = [];
+    for (const f of (this.flows.length ? this.flows : (s.flows || []))) {
+      const last = f.path.length - 1;
+      const at = f.at ?? 0;
+      const timed = Array.isArray(f.curves) && f.curves.length === last;
+      // Arrival at path index k (k ≥ 1): the packet lands after its hop's run-up and flight
+      const arrive = (k) => at + (k - 1) * f.hop + (f.antic || 0) + (f.curves[k - 1].flight || f.hop);
+      f.path.forEach((node, i) => {
+        if (node !== id) return;
+        // Each visit of this device has its own time window (a path may pass a node twice)
+        const inLbl = f.labels ? f.labels[Math.min(Math.max(i - 1, 0), f.labels.length - 1)] : f.label;
+        const outLbl = f.labels ? f.labels[Math.min(i, f.labels.length - 1)] : f.label;
+        let role, state, lbl;
+        if (!timed) {
+          const total = f.total ?? 0;
+          role = f.drop && i === last ? 'verwirft' : i === 0 ? 'sendet' : i === last ? 'empfängt' : 'leitet weiter';
+          state = t < at ? 'gleich' : t < at + total ? 'läuft' : 'fertig';
+          lbl = i === 0 ? outLbl : inLbl;
+        } else if (i === 0) {
+          role = 'sendet'; lbl = outLbl;
+          state = t < at ? 'gleich' : t < arrive(1) ? 'läuft' : 'fertig';
+        } else if (i < last) {
+          lbl = t < arrive(i) ? inLbl : outLbl;
+          role = t < arrive(i) ? 'empfängt gleich' : 'leitet weiter';
+          state = t < arrive(i) ? (t < at ? 'gleich' : 'läuft') : t < arrive(i + 1) ? 'läuft' : 'fertig';
+        } else {
+          const landed = t >= arrive(i);
+          lbl = inLbl;
+          role = !landed ? 'empfängt gleich' : f.drop ? 'verwirft' : 'empfängt';
+          state = t < at ? 'gleich' : landed ? 'fertig' : 'läuft';
+        }
+        flows.push({ role, state, label: clean(lbl || f.kind || 'Paket'), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' });
+      });
+    }
     return { id, kind: d.def.kind, name: d.def.label || id, sub: String(sub || '').replace(/<[^>]*>/g, ''), links, table, flows, hi: !!d.hi, step: s.title || '' };
   }
 

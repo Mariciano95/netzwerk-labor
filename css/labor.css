@@ -80,7 +80,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.02em; margin: 0 auto 0
 .stage canvas.orbiting { cursor: grabbing !important; }
 .tag.port { font-size: 10px; color: var(--muted); background: #f7f7f8d9; border-radius: 4px; padding: 0 4px; font-weight: 600; }
 .tag.pkt { background: #fcfcfcf2; border: 1px solid var(--edge); border-radius: 8px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
-.tag.pkt.bcast { background: var(--rose); } .tag.pkt.reply { background: var(--green); } .tag.pkt.arp { background: var(--yellow); }
+.tag.pkt.bcast { background: var(--rose); } .tag.pkt.mcast { background: var(--violet); } .tag.pkt.warn { background: var(--orange); } .tag.pkt.reply { background: var(--green); } .tag.pkt.arp { background: var(--yellow); }
 .tag.drop { color: #fff; background: var(--red); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; border: 1.5px solid var(--ink); }
 .tag.note { background: var(--card); border: 1.5px dashed var(--edge); border-radius: 9px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; }
 .tag.note.ok { background: var(--green); border-style: solid; } .tag.note.bad { background: var(--rose); border-style: solid; } .tag.note.mute { color: var(--muted); }
