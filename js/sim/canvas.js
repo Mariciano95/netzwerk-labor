@@ -1399,7 +1399,7 @@ export function createCanvas(container, callbacks = {}) {
         origTy: vp.ty,
       };
       svg.classList.add('panning');
-      svg.setPointerCapture(e.pointerId);
+      try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       return;
     }
 
@@ -1442,7 +1442,7 @@ export function createCanvas(container, callbacks = {}) {
         origY: rec.y,
         moved: false,
       };
-      svg.setPointerCapture(e.pointerId);
+      try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       return;
     }
 
@@ -1464,7 +1464,7 @@ export function createCanvas(container, callbacks = {}) {
         origTy: vp.ty,
         moved: false,
       };
-      svg.setPointerCapture(e.pointerId);
+      try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     }
   }
 

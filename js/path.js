@@ -37,8 +37,8 @@ export const PATH = [
     goal: 'Sehen, wie ein Switch Adressen lernt und Frames gezielt weiterleitet.',
     experiment: { href: '#/l/switch-lernt/1', label: 'Lektion „Wie ein Switch lernt“',
       text: 'Beobachte den ersten Frame von PC A und danach die Antwort. Schau dabei auf die MAC-Tabelle.' },
-    predict: { q: 'PC A sendet zum ersten Mal an PC B. Welche Ports bekommen den Frame?',
-      a: 'Alle Ports außer dem Eingangsport (Flooding). Die Ziel-MAC steht noch nicht in der MAC-Tabelle.' },
+    predict: { q: 'Die MAC-Tabelle des Switches ist leer. PC A sendet zum ersten Mal an PC B. Welche Ports bekommen den Frame?',
+      a: 'Alle anderen aktiven Ports im selben VLAN, nur nicht der Eingangsport (Flooding). Die Ziel-MAC steht noch nicht in der MAC-Tabelle.' },
     mistake: 'Glauben, der Switch lernt aus der Ziel-MAC. Er lernt aus der Quell-MAC jedes eingehenden Frames.',
     practice: { href: '#/p/arp/1', label: 'Protokoll-Explorer: ARP',
       text: 'Verfolge ARP Request und Reply Paket für Paket. Vergleiche die Ziel-MAC beider Pakete in der Byte-Ansicht.' },
@@ -298,7 +298,7 @@ export const PLACEMENT = [
     q: 'Welcher HTTP-Statuscode einer REST-API heißt „angemeldet, aber für diese Ressource nicht berechtigt“?',
     opts: ['401 Unauthorized', '404 Not Found', '403 Forbidden'],
     ok: 2,
-    why: '401 bedeutet nicht oder ungültig angemeldet; 403 bedeutet authentifiziert, aber ohne Berechtigung.',
+    why: '401 bedeutet: nicht oder ungültig angemeldet. 403 bedeutet: Der Server hat die Anfrage verstanden, verweigert sie aber. Bei einer REST-API heißt das typischerweise, dass die Anmeldung für diese Ressource keine Berechtigung hat.',
   },
 ];
 

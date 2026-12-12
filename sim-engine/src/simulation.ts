@@ -626,6 +626,15 @@ function isLogicalInterface(iface: InterfaceSpec): boolean {
   return Boolean(iface.parentId || iface.isSvi);
 }
 
+/** First and last assignable host address (network/broadcast excluded, except /31 and /32). */
+function usableHostRange(network: string, mask: string): { first: number; last: number } {
+  const prefix = maskToPrefix(mask);
+  const net = ipToInt(networkAddress(network, mask));
+  const size = 2 ** (32 - prefix);
+  if (prefix >= 31) return { first: net, last: net + size - 1 };
+  return { first: net + 1, last: net + size - 2 };
+}
+
 function isL3RouterDevice(dev: DeviceSpec): boolean {
   return dev.type === 'router' || dev.type === 'l3switch' || dev.type === 'firewall';
 }
@@ -867,6 +876,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     dhcpClientPending: Array<[string, DhcpClientPending]>;
     dhcpLeasesMap: Array<[string, DhcpLease[]]>;
     dhcpClientLeases?: Array<[string, { deviceId: string; ifaceId: string; ip: string; gateway?: string; dns?: string; expiresAtMs: number }]>;
+    dhcpOfferHolds?: Array<[string, Array<{ ip: string; mac: string; expiresAtMs: number }>]>;
     natTables: Array<[string, NatTranslation[]]>;
     aclHitCounters: Array<
       [string, Array<[string, { ruleHits: number[]; implicitDenyHits: number }]>]
@@ -1073,6 +1083,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         arr.map((l) => ({ ...l })),
       ]),
       dhcpClientLeases: Array.from(dhcpClientLeases.entries()).map(([k, v]) => [k, { ...v }]),
+      dhcpOfferHolds: Array.from(dhcpOfferHolds.entries()).map(([k, v]) => [k, v.map((h) => ({ ...h }))]),
       natTables: Array.from(natTables.entries()).map(([k, arr]) => [
         k,
         arr.map((t) => ({ ...t })),
@@ -1183,6 +1194,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     dhcpClientLeases.clear();
     for (const [k, v] of snap.dhcpClientLeases ?? []) dhcpClientLeases.set(k, { ...v });
     dhcpOfferHolds.clear();
+    for (const [k, v] of snap.dhcpOfferHolds ?? []) dhcpOfferHolds.set(k, v.map((h) => ({ ...h })));
     natTables.clear();
     for (const [k, arr] of snap.natTables) {
       natTables.set(k, arr.map((t) => ({ ...t })));
@@ -1533,6 +1545,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       peerDevice?: DeviceSpec;
       peerIface?: InterfaceSpec;
     }>;
+    suspended: string[];
   }
 
   function collectLocalLags(dev: DeviceSpec): Map<number, RawLocalLag> {
@@ -1563,13 +1576,30 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         if (!peerDevice || !peerIface || !peerIface.up) continue;
         upMembers.push({ iface: m, link: conn.link, peerDevice, peerIface });
       }
+      // Members must match in speed and switchport settings; deviating ports are suspended.
+      const signature = (u: RawLocalLag['upMembers'][number]) =>
+        [
+          u.link.speedMbps ?? 1000,
+          u.iface.switchportMode ?? 'access',
+          u.iface.accessVlan ?? 1,
+          u.iface.nativeVlan ?? 1,
+          Array.isArray(u.iface.allowedVlans) ? u.iface.allowedVlans.join(',') : 'all',
+        ].join('|');
+      const counts = new Map<string, number>();
+      for (const u of upMembers) counts.set(signature(u), (counts.get(signature(u)) ?? 0) + 1);
+      const refSig = upMembers.length
+        ? [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] === signature(upMembers[0]) ? -1 : 1))[0][0]
+        : '';
+      const compatible = upMembers.filter((u) => signature(u) === refSig);
+      const suspended = upMembers.filter((u) => signature(u) !== refSig).map((u) => u.iface.id);
       result.set(group, {
         group,
         name: `po${group}`,
         members,
         mode: firstMode,
         localModeConsistent,
-        upMembers,
+        upMembers: compatible,
+        suspended,
       });
     }
     return result;
@@ -1657,6 +1687,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
             status: 'up',
             speedMbps,
             ...(singlePeerId ? { peerDeviceId: singlePeerId } : {}),
+            ...(raw.suspended.length ? { suspendedMembers: raw.suspended } : {}),
           });
         } else {
           groups.push({
@@ -3960,8 +3991,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       if (dhcp.msgType === 'discover') {
         let offerIp = leases.find((l) => l.mac === dhcp.clientMac && l.pool === pool.name)?.ip;
         if (!offerIp) {
-          const start = ipToInt(pool.rangeStart);
-          const end = ipToInt(pool.rangeEnd);
+          const { first, last } = usableHostRange(pool.network, pool.mask);
+          const start = Math.max(ipToInt(pool.rangeStart), first);
+          const end = Math.min(ipToInt(pool.rangeEnd), last);
           for (let cur = start; cur <= end; cur++) {
             const cand = intToIp(cur);
             if (!usedIps.has(cand)) {
@@ -4503,7 +4535,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         id: nextPacketId(),
         ethType: 'IPv6',
         srcMac: ingressIf.mac,
-        dstMac: ic.targetMac ?? '33:33:00:00:00:01',
+        // Solicited RA to all nodes: ff02::1 maps to the Ethernet multicast 33:33:00:00:00:01 (RFC 2464 §7)
+        dstMac: '33:33:00:00:00:01',
         ipv6: {
           srcIp: routerLL,
           dstIp: 'ff02::1',
@@ -5325,13 +5358,13 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         return;
       }
 
-      if (device.type === 'pc' || device.type === 'server') {
+      if (device.type === 'pc' || device.type === 'server' || device.type === 'switch') {
         emitDecision(
           device.id,
           'dropped',
           'IPv6',
           'Kein IPv6-Forwarding',
-          `Endgerät ${device.name} führt kein IPv6-Forwarding durch — Paket an ${canonicalDst6} verworfen`,
+          `${device.type === 'switch' ? 'Layer-2-Switch' : 'Endgerät'} ${device.name} führt kein IPv6-Forwarding durch — Paket an ${canonicalDst6} verworfen`,
           summary
         );
         return;
@@ -5497,13 +5530,13 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
 
       // Transit packet: hosts do not route
-      if (device.type === 'pc' || device.type === 'server') {
+      if (device.type === 'pc' || device.type === 'server' || device.type === 'switch') {
         emitDecision(
           device.id,
           'dropped',
           'IPv4',
           'Kein IP-Forwarding',
-          `Endgerät ${device.name} führt kein IP-Forwarding durch — Paket an ${ipv4.dstIp} verworfen`,
+          `${device.type === 'switch' ? 'Layer-2-Switch' : 'Endgerät'} ${device.name} führt kein IP-Forwarding durch — Paket an ${ipv4.dstIp} verworfen`,
           summary
         );
         return;
@@ -7197,12 +7230,6 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           return { ok: false, error: 'Access-VLAN muss eine Ganzzahl zwischen 1 und 4094 sein.' };
         }
         nextAccessVlan = patch.accessVlan;
-        // Like real switches: assigning a missing access VLAN creates it.
-        if (!dev.vlans) dev.vlans = [{ id: 1, name: 'default' }];
-        if (!dev.vlans.some((v) => v.id === patch.accessVlan)) {
-          dev.vlans.push({ id: patch.accessVlan, name: `VLAN${String(patch.accessVlan).padStart(4, '0')}` });
-          dev.vlans.sort((a, b) => a.id - b.id);
-        }
       }
 
       if (patch.nativeVlan !== undefined) {
@@ -7275,6 +7302,14 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
 
       // Commit validated changes
+      // Like real switches: assigning a missing access VLAN creates it (only once everything validated).
+      if (patch.accessVlan !== undefined) {
+        if (!dev.vlans) dev.vlans = [{ id: 1, name: 'default' }];
+        if (!dev.vlans.some((v) => v.id === patch.accessVlan)) {
+          dev.vlans.push({ id: patch.accessVlan, name: `VLAN${String(patch.accessVlan).padStart(4, '0')}` });
+          dev.vlans.sort((a, b) => a.id - b.id);
+        }
+      }
       if (nextMode !== undefined) iface.switchportMode = nextMode;
       if (nextAccessVlan !== undefined) iface.accessVlan = nextAccessVlan;
       if (nextNativeVlan !== undefined) iface.nativeVlan = nextNativeVlan;
@@ -7417,11 +7452,6 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           error: `SVI-Schnittstellen gibt es nur auf Switches.`,
         };
       }
-      if (dev.type === 'switch') {
-        // Ein Layer-2-Switch hat genau eine Management-Adresse: eine neue ersetzt die alte
-        const other = dev.interfaces.find((i) => i.isSvi && i.vlanId !== vlanId);
-        if (other) dev.interfaces = dev.interfaces.filter((i) => i !== other);
-      }
       if (!isValidVlanId(vlanId)) {
         return { ok: false, error: 'VLAN-ID muss eine Ganzzahl zwischen 1 und 4094 sein.' };
       }
@@ -7430,6 +7460,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
       if (!isValidMask(mask)) {
         return { ok: false, error: `Ungültige Subnetzmaske "${mask}".` };
+      }
+      if (dev.type === 'switch') {
+        // Ein Layer-2-Switch hat genau eine Management-Adresse: eine neue ersetzt die alte
+        // (erst nach erfolgreicher Prüfung, damit eine Fehleingabe nichts löscht)
+        const other = dev.interfaces.find((i) => i.isSvi && i.vlanId !== vlanId);
+        if (other) dev.interfaces = dev.interfaces.filter((i) => i !== other);
       }
       if (!dev.vlans || dev.vlans.length === 0) {
         dev.vlans = [{ id: 1, name: 'default' }];
@@ -7577,6 +7613,15 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
       if (ipToInt(pool.rangeStart) > ipToInt(pool.rangeEnd)) {
         return { ok: false, error: 'DHCP-Start-IP darf nicht größer als die End-IP sein.' };
+      }
+      {
+        const { first, last } = usableHostRange(pool.network, pool.mask);
+        if (ipToInt(pool.rangeStart) < first || ipToInt(pool.rangeEnd) > last) {
+          return {
+            ok: false,
+            error: `Netzadresse und Broadcast-Adresse sind keine Host-Adressen. Der Bereich muss zwischen ${intToIp(first)} und ${intToIp(last)} liegen.`,
+          };
+        }
       }
       if (pool.gateway && !isValidIpv4(pool.gateway)) {
         return { ok: false, error: `Ungültige Gateway-IP "${pool.gateway}".` };

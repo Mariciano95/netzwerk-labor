@@ -583,6 +583,8 @@ export class Stage {
     if (!w || !h || (w === this.w && h === this.h)) return;
     this.renderer.setSize(w, h, false);
     this.w = w; this.h = h;
+    // Breakpoints change label font size and padding: measure every label again
+    for (const tg of this.tags) tg.sz = null;
     this.measureDock();
     this.fit(true);
     // Bühne war beim Laden unsichtbar (0 px): Kamera jetzt erstmals ausrichten
@@ -888,8 +890,12 @@ export class Stage {
       if (o.lb) link.tl = this.tag(o.lb, 'lnk', (v) => v.copy(A).lerp(B, o.lbAt ?? 0.5).setY(0.1), 0, 12);
       link.tx = this.tag('✕', 'xport', (v) => v.copy(B).lerp(A, o.pb ? 0.5 : 0.24).setY(0.15), 0, o.pb ? -18 : 0);
       link.txPos = link.tx.pos;
-      if (o.pa) link.ta = this.tag(o.pa, 'port', (v) => v.copy(A).lerp(B, 0.3).setY(0.1));
-      if (o.pb) link.tb = this.tag(o.pb, 'port', (v) => v.copy(B).lerp(A, 0.26).setY(0.1), 0, 0);
+      // Port labels keep a minimum distance from the device body, so on short links
+      // (and narrow screens) they sit on the cable instead of on top of the switch
+      const len = Math.hypot(B.x - A.x, B.z - A.z) || 1;
+      const portT = (base) => (this.w && this.w < 560 ? 0.47 : Math.min(0.45, Math.max(base, 1.3 / len)));
+      if (o.pa) link.ta = this.tag(o.pa, 'port', (v) => v.copy(A).lerp(B, portT(0.3)).setY(0.1));
+      if (o.pb) link.tb = this.tag(o.pb, 'port', (v) => v.copy(B).lerp(A, portT(0.26)).setY(0.1), 0, 0);
       this.links.push(link);
     }
   }
@@ -1385,7 +1391,7 @@ export class Stage {
       const role = f.drop && i === last ? 'verwirft' : i === 0 ? 'sendet' : i === last ? 'empfängt' : 'leitet weiter';
       const at = f.at ?? 0, total = f.total ?? 0;
       const state = t < at ? 'gleich' : t < at + total ? 'läuft' : 'fertig';
-      return { role, state, label: String(f.label || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
+      return { role, state, label: String(f.label || f.labels?.[0] || f.kind || 'Paket').replace(/<[^>]*>/g, ''), from: label(f.path[0]), to: label(f.path[last]), kind: f.kind || 'data' };
     });
     return { id, kind: d.def.kind, name: d.def.label || id, sub: String(sub || '').replace(/<[^>]*>/g, ''), links, table, flows, hi: !!d.hi, step: s.title || '' };
   }

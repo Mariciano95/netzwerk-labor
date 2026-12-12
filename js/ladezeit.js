@@ -205,13 +205,14 @@ export function createLadezeit({ icon }) {
     return base;
   }
 
+  // Keep-Alive skips DNS and the TLS handshake: both settings have no effect then
   function syncTlsFieldset(root) {
-    const fs = root.querySelector('#lzTlsFs');
-    if (!fs) return;
-    fs.disabled = o.reuse;
-    fs.classList.toggle('is-dim', o.reuse);
-    const hint = fs.querySelector('.lz-dim-hint');
-    if (hint) hint.hidden = !o.reuse;
+    for (const fs of root.querySelectorAll('#lzTlsFs, #lzDnsFs')) {
+      fs.disabled = o.reuse;
+      fs.classList.toggle('is-dim', o.reuse);
+      const hint = fs.querySelector('.lz-dim-hint');
+      if (hint) hint.hidden = !o.reuse;
+    }
   }
 
   function render(root, expId) {
@@ -236,7 +237,7 @@ export function createLadezeit({ icon }) {
           <h3>Eine Bedingung ändern</h3>
           <label class="lz-row"><span>Round Trip Time <b id="lzRttV">${o.rtt} ms</b></span><input type="range" id="lzRtt" min="10" max="400" step="10" value="${o.rtt}" aria-describedby="lzRttH"></label>
           <small id="lzRttH">Zeit für einen Weg hin und zurück, ohne Arbeit des Servers.</small>
-          <fieldset class="lz-seg"><legend>Namensauflösung</legend>
+          <fieldset class="lz-seg${o.reuse ? ' is-dim' : ''}" id="lzDnsFs" ${o.reuse ? 'disabled' : ''}><legend>Namensauflösung <span class="lz-dim-hint"${o.reuse ? '' : ' hidden'}>· übersprungen bei Keep-Alive</span></legend>
             <label><input type="radio" name="lzDns" value="0" ${!o.dnsCached ? 'checked' : ''}> DNS fragen</label>
             <label><input type="radio" name="lzDns" value="1" ${o.dnsCached ? 'checked' : ''}> IP im Cache</label></fieldset>
           <fieldset class="lz-seg"><legend>Verbindung</legend>

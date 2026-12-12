@@ -625,11 +625,16 @@ function buildLabIpv6Topology() {
     // Fault 2: R2 has no route back into 2001:db8:a::/64
     const pc2 = createDefaultDeviceSpec('pc', 2, 720, 230);
     pc2.interfaces[0].slaac = true;
-    return labTopo('Lab 9: IPv6 mit SLAAC und statischen Routen', [pc1, r1, r2, pc2], [
+    const topo = labTopo('Lab 9: IPv6 mit SLAAC und statischen Routen', [pc1, r1, r2, pc2], [
         labLink('link-1', pc1, 'eth0', r1, 'eth0', 'crossover'),
         labLink('link-2', r1, 'eth1', r2, 'eth0', 'crossover'),
         labLink('link-3', r2, 'eth1', pc2, 'eth0', 'crossover'),
     ]);
+    // PC1 already has its SLAAC address from R1's Router Advertisement (only PC2 is broken).
+    const warm = createSimulation(topo);
+    warm.triggerSlaac('pc-1', 'eth0');
+    warm.runToIdle();
+    return warm.getTopology();
 }
 /** Lab 10: Two parallel uplinks between two switches bundled with LACP. */
 function buildLabLacpTopology() {
@@ -679,7 +684,7 @@ function buildLabStpTopology() {
     return labTopo('Lab 11: Spanning Tree und Root Bridge', [core, dist, acc, pc1, srv1, pc2], [
         labLink('link-1', core, 'eth0', dist, 'eth0', 'crossover'),
         labLink('link-2', core, 'eth1', acc, 'eth0', 'crossover'),
-        labLink('link-3', dist, 'eth1', acc, 'eth1', 'crossover', 100),
+        labLink('link-3', dist, 'eth1', acc, 'eth1', 'crossover'),
         labLink('link-4', pc1, 'eth0', dist, 'eth2'),
         labLink('link-5', srv1, 'eth0', core, 'eth2'),
         labLink('link-6', pc2, 'eth0', acc, 'eth2'),
@@ -1089,10 +1094,10 @@ export const LABS = [
         checks: [
             {
                 id: 'sw1-svi',
-                label: 'SW1 hat eine Management-Adresse im Netz 192.168.1.0/24',
+                label: 'SW1 hat die Management-Adresse 192.168.1.2/24 auf vlan1',
                 points: 25,
-                kind: 'route-exists',
-                params: { deviceId: 'sw-1', dst: '192.168.1.0', mask: '255.255.255.0', source: 'connected' },
+                kind: 'svi-ip',
+                params: { deviceId: 'sw-1', vlanId: 1, ip: '192.168.1.2', mask: '255.255.255.0' },
             },
             {
                 id: 'sw1-gateway',
@@ -1131,40 +1136,47 @@ export const LABS = [
         difficulty: 'Einstieg',
         durationMin: 12,
         relatedLessons: ['ssh', 'acl', 'sec-basics'],
-        scenario: 'Router R1 trennt das Admin-Netz 10.0.99.0/24 vom Servernetz 10.0.50.0/24. Telnet (TCP/23) überträgt Benutzername, Passwort und jede Eingabe im Klartext. Wer im selben Netz mitschneidet, liest alles mit. Ein Kollege hat die ACL "MGMT" auf R1:eth0 (eingehend) verkehrt herum angelegt: Telnet ist offen, SSH (TCP/22) gesperrt.',
+        scenario: 'Router R1 trennt das Admin-Netz 10.0.99.0/24 vom Servernetz 10.0.50.0/24. Telnet (TCP/23) überträgt Benutzername, Passwort und jede Eingabe im Klartext. Wer den Verkehr auf dem Übertragungsweg mitschneidet (etwa an einem gespiegelten Switchport), liest alles mit. Ein Kollege hat die ACL "MGMT" auf R1:eth0 (eingehend) verkehrt herum angelegt: Telnet ist offen, SSH (TCP/22) gesperrt.',
         tasks: [
-            'Untersuche die ACL "MGMT" auf R1 und ihre Reihenfolge (First Match).',
+            'Untersuche die ACL "MGMT" auf R1: Welche Regel trifft für TCP/22 und welche für TCP/23 als erste zu?',
             'Ändere die ACL so, dass SSH (TCP/22) erlaubt und Telnet (TCP/23) verworfen wird. Das gilt für beide Adressen von R1.',
             'Der restliche Verkehr muss weiter durchgehen: Der Admin-PC erreicht den Webserver (10.0.50.20) per HTTP.',
         ],
         hints: [
             'Eine ACL wird von oben nach unten gelesen. Die erste passende Regel entscheidet, alle weiteren werden ignoriert.',
-            'Drehe die beiden ersten Regeln um: "deny tcp any any port 23" vor "permit tcp any any port 22". Am Ende steht "permit ip any any", sonst sperrt das implizite Deny den ganzen Verkehr.',
-            'Teste mit "curl 10.0.99.1:22" und "curl 10.0.99.1:23" vom Admin-PC. Im Mitschnitt siehst du dann, ob ein SYN-ACK zurückkommt.',
+            'Die Reihenfolge stimmt schon, aber die Aktionen der ersten beiden Regeln sind vertauscht. Richtig ist "deny tcp any any port 23" und "permit tcp any any port 22". Beide müssen vor "permit ip any any" stehen: Stünde die Sammelregel oben, würde sie Telnet zuerst erlauben. Ohne die Sammelregel am Ende sperrt das implizite Deny den ganzen übrigen Verkehr.',
+            'Teste vom Admin-PC mit "curl 10.0.99.1:22" und "curl 10.0.99.1:23". Im Simulator baut curl dabei nur die TCP-Verbindung auf, ähnlich wie "nc -zv" in der Praxis. Im Mitschnitt siehst du, ob ein SYN-ACK oder ein Reset zurückkommt.',
         ],
         maxPoints: 100,
         startTopology: buildLabSshTopology(),
         checks: [
             {
                 id: 'ssh-ok',
-                label: 'SSH (TCP/22) vom Admin-PC zu R1 gelingt',
-                points: 25,
+                label: 'SSH (TCP/22) vom Admin-PC zu R1 (10.0.99.1) gelingt',
+                points: 20,
                 kind: 'tcp-ok',
                 params: { from: 'pc-1', target: '10.0.99.1', port: 22 },
             },
             {
+                id: 'ssh-ok-far',
+                label: 'SSH gelingt auch zur zweiten Adresse von R1 (10.0.50.1)',
+                points: 15,
+                kind: 'tcp-ok',
+                params: { from: 'pc-1', target: '10.0.50.1', port: 22 },
+            },
+            {
                 id: 'telnet-blocked',
                 label: 'Telnet (TCP/23) zu R1 wird von der ACL verworfen',
-                points: 25,
+                points: 20,
                 kind: 'acl-blocks',
                 params: { routerId: 'r-1', from: 'pc-1', to: '10.0.99.1', protocol: 'tcp', port: 23 },
             },
             {
                 id: 'telnet-blocked-far',
-                label: 'Telnet ist auch zur zweiten Adresse von R1 (10.0.50.1) gesperrt',
+                label: 'Telnet zur zweiten Adresse von R1 (10.0.50.1) verwirft ebenfalls die ACL',
                 points: 15,
-                kind: 'tcp-fail',
-                params: { from: 'pc-1', target: '10.0.50.1', port: 23 },
+                kind: 'acl-blocks',
+                params: { routerId: 'r-1', from: 'pc-1', to: '10.0.50.1', protocol: 'tcp', port: 23 },
             },
             {
                 id: 'web-ok',
@@ -1176,7 +1188,7 @@ export const LABS = [
             {
                 id: 'ping-ok',
                 label: 'Ping vom Admin-PC zum Webserver funktioniert weiterhin',
-                points: 15,
+                points: 10,
                 kind: 'ping-ok',
                 params: { from: 'pc-1', to: '10.0.50.20' },
             },
@@ -1284,7 +1296,7 @@ export const LABS = [
         difficulty: 'Mittel',
         durationMin: 12,
         relatedLessons: ['stp', 'rstp'],
-        scenario: 'Drei Switches bilden ein Dreieck: Core-SW in der Mitte, Etage1-SW und Etage2-SW in den Stockwerken. Die Redundanz ist gewollt, ohne Spanning Tree gäbe es aber eine Broadcast-Schleife. Etage2-SW kam aus dem Lager und trägt noch die Priorität 4096. Damit hat er die Root-Wahl gewonnen, und der Verkehr zum Server am Core läuft über einen Umweg.',
+        scenario: 'Drei Switches bilden ein Dreieck: Core-SW in der Mitte, Etage1-SW und Etage2-SW in den Stockwerken. Die Redundanz ist gewollt, ohne Spanning Tree gäbe es aber eine Broadcast-Schleife. Etage2-SW kam aus dem Lager und trägt noch die Priorität 4096. Damit hat er die Root-Wahl gewonnen. Der Link zwischen Core-SW und Etage1-SW blockiert, und der Verkehr von PC1 zum Server am Core läuft über Etage2-SW, also einen Umweg.',
         tasks: [
             'Lies auf allen drei Switches die STP-Rollen ("show stp"): Wer ist Root, welcher Port blockiert?',
             'Mache Core-SW zur Root Bridge: Setze seine Priorität auf 4096 und die von Etage2-SW zurück auf den Standard 32768.',
@@ -1303,7 +1315,7 @@ export const LABS = [
                 label: 'Core-SW ist die Root Bridge',
                 points: 40,
                 kind: 'stp-root',
-                params: { deviceId: 'sw-2', rootDeviceId: 'sw-1' },
+                params: { deviceId: 'sw-2', rootDeviceId: 'sw-1', lowestPriorityAmong: ['sw-1', 'sw-2', 'sw-3'] },
             },
             {
                 id: 'one-blocked',
@@ -1351,20 +1363,6 @@ function globalIpv6Of(topo, id) {
     return null;
 }
 /** In the probe, hosts ask for Router Advertisements again, so only a prefix that is announced right now counts. */
-function refreshSlaac(probeSim) {
-    let any = false;
-    for (const dev of probeSim.getTopology().devices) {
-        for (const iface of dev.interfaces) {
-            if (!iface.slaac || dev.powered === false)
-                continue;
-            probeSim.configureIpv6(dev.id, iface.id, { ipv6: null, slaac: true });
-            probeSim.triggerSlaac(dev.id, iface.id);
-            any = true;
-        }
-    }
-    if (any)
-        probeSim.runToIdle();
-}
 function summarizeDropReason(evs) {
     for (let i = evs.length - 1; i >= 0; i--) {
         const ev = evs[i];
@@ -1862,6 +1860,15 @@ function evaluateCheck(check, liveSim, liveTopo, probeSim) {
                 const actual = findDevice(topo, st.rootDeviceId)?.name ?? st.rootDeviceId;
                 return makeResult(false, `Root Bridge ist ${actual} (Bridge-ID ${st.rootBridgeId}), nicht ${rootName}.`);
             }
+            if (Array.isArray(p.lowestPriorityAmong)) {
+                const prio = (id) => findDevice(topo, id)?.stpPriority ?? 32768;
+                const rootPrio = prio(rootId);
+                const rivals = p.lowestPriorityAmong.map(String).filter((id) => id !== rootId && prio(id) <= rootPrio);
+                if (rivals.length) {
+                    const names = rivals.map((id) => `${findDevice(topo, id)?.name ?? id} (${prio(id)})`).join(', ');
+                    return makeResult(false, `${rootName} ist nur per MAC-Adresse Root: Priorität ${rootPrio} ist nicht niedriger als bei ${names}. Die Root Bridge sollte per Priorität feststehen.`);
+                }
+            }
             if (typeof p.blockedPorts === 'number') {
                 const among = Array.isArray(p.among) ? p.among.map(String) : [deviceId];
                 const blocked = among.flatMap((id) => Object.values(probeSim.getStpState(id)?.ports ?? {})
@@ -1886,7 +1893,10 @@ function evaluateCheck(check, liveSim, liveTopo, probeSim) {
                 return makeResult(false, `Gruppe ${group} auf ${name} ist fest gebündelt ("on") statt per LACP ausgehandelt.`);
             }
             if (lag.status !== 'up' || lag.activeMembers.length < minActive) {
-                return makeResult(false, `Gruppe ${group} auf ${name}: Status ${lag.status}, aktiv ${lag.activeMembers.length}/${lag.members.length} Ports (${lag.members.join(', ') || 'keine'}).`);
+                return makeResult(false, `Gruppe ${group} auf ${name}: Status ${lag.status}, aktiv ${lag.activeMembers.length}/${lag.members.length} Ports (${lag.members.join(', ') || 'keine'}).` +
+                    (lag.suspendedMembers?.length
+                        ? ` Ausgesetzt wegen abweichender Geschwindigkeit oder VLAN-Einstellung: ${lag.suspendedMembers.join(', ')}.`
+                        : ''));
             }
             return makeResult(true, `Gruppe ${group} auf ${name} ist oben (${lag.mode}): ${lag.activeMembers.join(' + ')}, ${lag.speedMbps} Mbit/s.`);
         }
@@ -1903,6 +1913,27 @@ function evaluateCheck(check, liveSim, liveTopo, probeSim) {
             if (addr)
                 return makeResult(true, `${dev.name} hat per SLAAC ${addr} aus ${prefix}.`);
             return makeResult(false, `${dev.name} bekommt per SLAAC keine Adresse aus ${prefix}. Kündigt ein Router dieses Präfix an?`);
+        }
+        case 'svi-ip': {
+            const deviceId = String(p.deviceId ?? '');
+            const vlanId = Number(p.vlanId);
+            const dev = findDevice(liveTopo, deviceId);
+            if (!dev)
+                return makeResult(false, `Gerät "${deviceId}" existiert nicht.`);
+            const svi = dev.interfaces.find((i) => i.isSvi && i.vlanId === vlanId);
+            if (!svi) {
+                const other = dev.interfaces.find((i) => i.isSvi);
+                return makeResult(false, other ? `${dev.name} hat die SVI ${other.name}, gefordert ist vlan${vlanId}.` : `${dev.name} hat keine SVI vlan${vlanId}.`);
+            }
+            if (!svi.up)
+                return makeResult(false, `${svi.name} auf ${dev.name} ist administrativ down.`);
+            if (!(dev.vlans ?? []).some((v) => v.id === vlanId)) {
+                return makeResult(false, `VLAN ${vlanId} existiert auf ${dev.name} nicht.`);
+            }
+            if (svi.ip !== p.ip || svi.mask !== p.mask) {
+                return makeResult(false, `${svi.name} hat ${svi.ip ?? 'keine IP'}/${svi.mask ? maskToPrefix(svi.mask) : '?'}, erwartet ${p.ip}/${maskToPrefix(String(p.mask))}.`);
+            }
+            return makeResult(true, `${svi.name} auf ${dev.name}: ${svi.ip}/${maskToPrefix(svi.mask)}.`);
         }
         case 'route6-exists': {
             const deviceId = String(p.deviceId ?? '');
@@ -1959,7 +1990,6 @@ export function evaluateLab(sim, labId) {
     }
     const liveTopo = sim.getTopology();
     const probeSim = createSimulation(liveTopo);
-    refreshSlaac(probeSim);
     const checks = lab.checks.map((check) => evaluateCheck(check, sim, liveTopo, probeSim));
     const score = checks.reduce((sum, c) => sum + (c.passed ? c.points : 0), 0);
     const passedCount = checks.filter((c) => c.passed).length;

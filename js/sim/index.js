@@ -2298,7 +2298,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         </div>
       `;
 
-      if (dev.type === 'l3switch') {
+      if (dev.type === 'l3switch' || dev.type === 'switch') {
+        const isL2 = dev.type === 'switch';
         const sviRows = sviIfaces.length
           ? sviIfaces.map((svi) => `
               <div class="sim-swport-row sim-svi-row" data-if="${esc(svi.id)}">
@@ -2317,20 +2318,21 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
                   <input type="text" class="sim-input sim-if-mask" value="${esc(svi.mask || '')}" placeholder="Maske" aria-label="Maske für ${esc(svi.name)}">
                   <button type="button" class="btn sm sim-if-save" style="padding:2px 6px;min-width:0;font-size:10.5px">IP</button>
                 </div>
-                <div class="sim-swport-grid sim-swport-l3-row">
+                ${isL2 ? '' : `<div class="sim-swport-grid sim-swport-l3-row">
                   <input type="text" class="sim-input sim-if-v6" value="${esc(svi.ipv6 || '')}" placeholder="IPv6 CIDR" aria-label="IPv6 für ${esc(svi.name)}">
                   <input type="text" class="sim-input sim-if-ra" value="${esc(svi.raPrefix || '')}" placeholder="RA-Präfix" aria-label="RA-Präfix für ${esc(svi.name)}">
                   <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 6px;min-width:0;font-size:10.5px">v6</button>
                 </div>
-                ${(svi.ipv6LinkLocal || (svi.mac ? macToLinkLocal(svi.mac) : '')) ? `<div class="sim-ll-hint">LL: ${esc(svi.ipv6LinkLocal || macToLinkLocal(svi.mac))}</div>` : ''}
+                ${(svi.ipv6LinkLocal || (svi.mac ? macToLinkLocal(svi.mac) : '')) ? `<div class="sim-ll-hint">LL: ${esc(svi.ipv6LinkLocal || macToLinkLocal(svi.mac))}</div>` : ''}`}
               </div>
             `).join('')
-          : '<div style="font-size:11px;color:var(--muted)">Noch keine SVIs angelegt.</div>';
+          : `<div style="font-size:11px;color:var(--muted)">${isL2 ? 'Noch keine Management-Adresse. Ohne sie ist der Switch nur per Konsole erreichbar.' : 'Noch keine SVIs angelegt.'}</div>`;
+        const gw = isL2 ? (dev.routes || []).find((r) => r.dst === '0.0.0.0' && r.mask === '0.0.0.0') : null;
 
         sviSectionHtml = `
           <details class="sim-acc" data-acc="svi"${accOpen('svi')}>
             <summary>
-              <span class="sim-acc-title">SVIs / VLAN-Interfaces</span>
+              <span class="sim-acc-title">${isL2 ? 'Management-Adresse (SVI)' : 'SVIs / VLAN-Interfaces'}</span>
               <span class="sim-acc-badge${sviIfaces.length ? ' on' : ''}">${sviIfaces.length}</span>
             </summary>
             <div class="sim-acc-body">
@@ -2338,10 +2340,17 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               <div class="sim-swport-list">${sviRows}</div>
               <div class="sim-grid-3">
                 <input type="number" min="1" max="4094" class="sim-input" id="simSviVlan" placeholder="VLAN-ID" aria-label="SVI VLAN-ID">
-                <input type="text" class="sim-input" id="simSviIp" placeholder="10.10.0.1" aria-label="SVI IPv4">
+                <input type="text" class="sim-input" id="simSviIp" placeholder="${isL2 ? '192.168.1.2' : '10.10.0.1'}" aria-label="SVI IPv4">
                 <input type="text" class="sim-input" id="simSviMask" value="255.255.255.0" placeholder="Maske" aria-label="SVI Maske">
               </div>
-              <button type="button" class="btn sm" id="simAddSviBtn">+ SVI anlegen</button>
+              <button type="button" class="btn sm" id="simAddSviBtn">${isL2 ? (sviIfaces.length ? 'Management-Adresse ersetzen' : '+ Management-Adresse') : '+ SVI anlegen'}</button>
+              ${isL2 ? `
+              <div class="sim-sec-h" style="margin-top:10px"><span>Default-Gateway ${gw ? `· ${esc(gw.nextHop)}` : '· keins'}</span><span id="simMgmtGwErr" class="sim-inline-err"></span></div>
+              <div class="sim-form-row" style="gap:5px">
+                <input type="text" class="sim-input" id="simMgmtGw" value="${esc(gw?.nextHop || '')}" placeholder="z. B. 192.168.1.1" aria-label="Default-Gateway des Switches">
+                <button type="button" class="btn sm" id="simMgmtGwBtn">Setzen</button>
+              </div>
+              <p class="sim-ll-hint">Ein Layer-2-Switch routet nicht. Das Gateway braucht er nur, damit Antworten seiner Management-Adresse in fremde Netze zurückfinden.</p>` : ''}
             </div>
           </details>
         `;
@@ -3229,8 +3238,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           }
         });
 
-        // L3-Switch: optionale IPv4- & IPv6-Adressen pro Port / SVI
-        if (dev.type === 'l3switch') {
+        // L3-Switch: optionale IPv4- & IPv6-Adressen pro Port / SVI (L2-Switch: nur die Management-SVI)
+        if (dev.type === 'l3switch' || row.classList.contains('sim-svi-row')) {
           const applyL3Ip = () => {
             const ip = row.querySelector('.sim-if-ip')?.value.trim() || '';
             const mask = row.querySelector('.sim-if-mask')?.value.trim() || '';
@@ -3263,7 +3272,28 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         }
       });
 
-      // SVI anlegen (L3-Switch)
+      // Default-Gateway der Management-Adresse (L2-Switch)
+      $('#simMgmtGw', box)?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') $('#simMgmtGwBtn', box)?.click();
+      });
+      $('#simMgmtGwBtn', box)?.addEventListener('click', () => {
+        const gwIp = $('#simMgmtGw', box)?.value.trim() || '';
+        const errEl = $('#simMgmtGwErr', box);
+        if (gwIp && !isValidIpv4(gwIp)) {
+          if (errEl) errEl.textContent = 'Gültige IPv4-Adresse angeben.';
+          return;
+        }
+        const snapBefore = clone(sim.getTopology());
+        sim.removeRoute(dev.id, '0.0.0.0', '0.0.0.0');
+        if (gwIp && !sim.addRoute(dev.id, { dst: '0.0.0.0', mask: '0.0.0.0', nextHop: gwIp })) {
+          if (errEl) errEl.textContent = 'Gateway konnte nicht gesetzt werden.';
+          return;
+        }
+        commitUndoSnapshot(snapBefore);
+        afterTopologyChange({ refit: false });
+      });
+
+      // SVI anlegen (L3-Switch) bzw. Management-Adresse (L2-Switch)
       $('#simAddSviBtn', box)?.addEventListener('click', () => {
         const vlanId = Number($('#simSviVlan', box)?.value);
         const ip = $('#simSviIp', box)?.value.trim() || '';

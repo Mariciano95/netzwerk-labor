@@ -64,3 +64,96 @@ test('lab-ssh: a catch-all deny breaks the lab instead of solving it', () => {
   const res = evaluateLab(sim, 'lab-ssh');
   assert.equal(res.checks.find((c) => c.id === 'web-ok').passed, false);
 });
+
+// R3 review: wrong or incomplete solutions must not score 100.
+
+test('L2 switch with a management SVI never routes transit traffic', () => {
+  const sim = start('lab-switch-mgmt');
+  cli(sim, 'sw-1', 'set interface vlan1 ip 192.168.1.2/24', 'set route default via 192.168.1.1');
+  sim.execCli('pc-2', 'ip route del default', 'standard');
+  cli(sim, 'pc-2', 'ip route add default via 192.168.1.2');
+  sim.execCli('pc-2', 'ping -c 1 10.0.99.10', 'standard');
+  const events = sim.runToIdle();
+  const reached = events.some((e) => e.kind === 'decision' && e.deviceId === 'r-1' && e.action === 'forwarded');
+  const dropped = events.some((e) => e.kind === 'decision' && e.deviceId === 'sw-1' && e.action === 'dropped' && /Kein IP-Forwarding/.test(e.summary ?? ''));
+  assert.equal(reached, false, 'echo request must not reach the admin PC through the L2 switch');
+  assert.equal(dropped, true);
+});
+
+test('lab-switch-mgmt: management address in VLAN 10 instead of vlan1 does not pass', () => {
+  const sim = start('lab-switch-mgmt');
+  cli(sim, 'sw-1', 'set interface eth0 vlan 10', 'set interface eth1 vlan 10', 'set interface eth2 vlan 10',
+    'set interface vlan10 ip 192.168.1.2/24', 'set route default via 192.168.1.1');
+  const res = evaluateLab(sim, 'lab-switch-mgmt');
+  assert.equal(res.checks.find((c) => c.id === 'sw1-svi').passed, false);
+  assert.ok(res.score < 100);
+});
+
+test('an invalid SVI command keeps the existing management address', () => {
+  const sim = start('lab-switch-mgmt');
+  cli(sim, 'sw-1', 'set interface vlan1 ip 192.168.1.2/24');
+  const r = sim.execCli('sw-1', 'set interface vlan4095 ip 192.168.1.2/24', 'standard');
+  assert.equal(r.ok, false);
+  const svi = sim.getTopology().devices.find((d) => d.id === 'sw-1').interfaces.find((i) => i.isSvi);
+  assert.equal(svi?.ip, '192.168.1.2');
+});
+
+test('lab-ssh: SSH blocked to the second router address does not pass', () => {
+  const sim = start('lab-ssh');
+  cli(sim, 'r-1', 'delete acl MGMT', 'set acl MGMT deny tcp any any port 23',
+    'set acl MGMT deny tcp any 10.0.50.1/32 port 22', 'set acl MGMT permit ip any any', 'set interface eth0 acl-in MGMT');
+  const res = evaluateLab(sim, 'lab-ssh');
+  assert.equal(res.checks.find((c) => c.id === 'ssh-ok-far').passed, false);
+  assert.ok(res.score < 100);
+});
+
+test('lab-ipv6: PC1 starts with a SLAAC address; forgetting SLAAC on PC2 does not pass', () => {
+  const sim = start('lab-ipv6');
+  const pc1 = sim.getTopology().devices.find((d) => d.id === 'pc-1').interfaces[0];
+  assert.match(pc1.ipv6 ?? '', /^2001:db8:a::/);
+  cli(sim, 'r-2', 'set interface eth1 ra-prefix 2001:db8:b::/64', 'set route6 2001:db8:a::/64 via 2001:db8:12::1');
+  const res = evaluateLab(sim, 'lab-ipv6');
+  assert.equal(res.checks.find((c) => c.id === 'pc2-slaac').passed, false);
+  assert.ok(res.score < 100);
+});
+
+test('lab-lacp: members with different speed are suspended', () => {
+  const topo = cloneTopology(LABS.find((l) => l.id === 'lab-lacp').startTopology);
+  const sw1 = topo.devices.find((d) => d.id === 'sw-1');
+  const lagLinks = topo.links.filter((l) => [l.a, l.b].some((e) => e.deviceId === 'sw-1') && [l.a, l.b].some((e) => e.deviceId === 'sw-2'));
+  assert.ok(sw1 && lagLinks.length === 2);
+  lagLinks[1].speedMbps = 100;
+  const sim = createSimulation(topo);
+  SOLUTIONS['lab-lacp'](sim);
+  const res = evaluateLab(sim, 'lab-lacp');
+  assert.equal(res.passed, false);
+  assert.match(res.checks.find((c) => c.id === 'sw1-lag').detail, /Ausgesetzt/);
+});
+
+test('lab-lacp: members in different access VLANs are suspended', () => {
+  const sim = start('lab-lacp');
+  SOLUTIONS['lab-lacp'](sim);
+  cli(sim, 'sw-2', 'set interface eth1 vlan 22');
+  assert.ok(evaluateLab(sim, 'lab-lacp').score < 100);
+});
+
+test('lab-stp: only raising the core priority (Etage2 stays at 4096) does not pass', () => {
+  const sim = start('lab-stp');
+  cli(sim, 'sw-1', 'set stp priority 4096');
+  const res = evaluateLab(sim, 'lab-stp');
+  assert.equal(res.checks.find((c) => c.id === 'core-root').passed, false);
+});
+
+test('lab-stp: the wrong root really forces a detour (Etage1 uplink to the core blocks)', () => {
+  const sim = start('lab-stp');
+  sim.runToIdle();
+  assert.equal(sim.getStpState('sw-2').ports.eth0.role, 'BLK');
+});
+
+test('DHCP pools reject the network and broadcast address', () => {
+  const sim = start('lab-ssh');
+  const base = { name: 'P', network: '10.0.50.0', mask: '255.255.255.0' };
+  assert.equal(sim.setDhcpPool('srv-1', { ...base, rangeStart: '10.0.50.0', rangeEnd: '10.0.50.0' }).ok, false);
+  assert.equal(sim.setDhcpPool('srv-1', { ...base, rangeStart: '10.0.50.255', rangeEnd: '10.0.50.255' }).ok, false);
+  assert.equal(sim.setDhcpPool('srv-1', { ...base, rangeStart: '10.0.50.100', rangeEnd: '10.0.50.200' }).ok, true);
+});

@@ -982,7 +982,19 @@
 .sim-tabs .pe-seg {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* one column per visible tab: 4 in the sandbox, 5 in a lab ("Aufgabe" appears) */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  .sim-tabs .pe-seg {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sim-tabs .pe-seg::-webkit-scrollbar { display: none; }
+  .sim-tabs .pe-seg button { flex: 1 0 auto; padding: 6px 8px; }
 }
 
 .sim-tabs .pe-seg button {
@@ -4915,6 +4927,41 @@
 
   .sim-rack-cabinet {
     width: 100%;
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .sim-rack-stage {
+    padding: 8px;
+  }
+
+  /* Toolbar below the topology instead of floating over half of it */
+  .sim-canvas-wrap {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sim-canvas-wrap > .sim-svg {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 330px;
+  }
+
+  .sim-toolbar {
+    position: static;
+    order: 2;
+    transform: none;
+    max-width: none;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--sheet, #fff);
+  }
+
+  .sim-grid-3,
+  .sim-swport-l3-row {
+    grid-template-columns: 1fr;
   }
 
   .sim-term {

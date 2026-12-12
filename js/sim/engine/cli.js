@@ -402,10 +402,11 @@ function formatLagTable(ctx, device) {
     for (const g of groups) {
         const peer = g.peerDeviceId ? ctx.getDevice(g.peerDeviceId)?.name ?? g.peerDeviceId : '—';
         const memberStr = g.members
-            .map((m) => (g.activeMembers.includes(m) ? `${m}(P)` : `${m}(D)`))
+            .map((m) => (g.activeMembers.includes(m) ? `${m}(P)` : g.suspendedMembers?.includes(m) ? `${m}(s)` : `${m}(D)`))
             .join(', ');
         lines.push(`${g.name.padEnd(5)}  ${g.mode.padEnd(7)}  ${g.status.padEnd(8)}  ${(`${g.speedMbps} Mbps`).padEnd(10)}  ${memberStr.padEnd(25)}  ${peer}`);
     }
+    lines.push('', 'P = gebündelt, D = down/nicht ausgehandelt, s = ausgesetzt (Geschwindigkeit oder VLAN weicht ab)');
     return lines;
 }
 function parsePingCommand(tokens) {
@@ -2286,6 +2287,8 @@ const classicCliDialect = {
                     'no spanning-tree',
                     'ip route',
                     'no ip route',
+                    'ip default-gateway',
+                    'no ip default-gateway',
                     'ipv6 route',
                     'no ipv6 route',
                     'ip access-list',
@@ -2464,6 +2467,7 @@ const classicCliDialect = {
                     '  router ospf 1 | no router ospf OSPF-Konfiguration öffnen/deaktivieren',
                     '  spanning-tree enable|priority Spanning Tree konfigurieren',
                     '  ip route <net> <mask> <gw>    Statische IPv4-Route (no ip route ...)',
+                    '  ip default-gateway <ip>       Default-Gateway (z. B. für die Switch-Management-Adresse)',
                     '  ipv6 route <cidr> <nextHop>   Statische IPv6-Route (no ipv6 route ...)',
                     '  ip access-list <name> ...     ACL-Regel hinzufügen (no ip access-list)',
                     '  hostname <name>               Hostname ändern',
@@ -2991,6 +2995,28 @@ const classicCliDialect = {
                 return {
                     ok: res.ok,
                     lines: [res.ok ? `IPv6-Route ${dst} entfernt.` : `% ${res.error ?? 'Fehler.'}`],
+                    prompt: makePrompt(),
+                    dialect: 'classic-cli',
+                };
+            }
+            if ((cmd === 'ip' && tokens[1]?.toLowerCase() === 'default-gateway') ||
+                (cmd === 'no' && tokens[1]?.toLowerCase() === 'ip' && tokens[2]?.toLowerCase() === 'default-gateway')) {
+                const isNo = cmd === 'no';
+                const gw = isNo ? tokens[3] : tokens[2];
+                if (!isNo && (!gw || !isValidIpv4(gw))) {
+                    return {
+                        ok: false,
+                        lines: ['% Verwendung: ip default-gateway <IP> (no ip default-gateway)'],
+                        prompt: makePrompt(),
+                        dialect: 'classic-cli',
+                    };
+                }
+                ctx.removeRoute(device.id, '0.0.0.0', '0.0.0.0');
+                if (!isNo)
+                    ctx.addRoute(device.id, { dst: '0.0.0.0', mask: '0.0.0.0', nextHop: gw });
+                return {
+                    ok: true,
+                    lines: [isNo ? 'Default-Gateway entfernt.' : `Default-Gateway ${gw} gesetzt (Route 0.0.0.0/0).`],
                     prompt: makePrompt(),
                     dialect: 'classic-cli',
                 };

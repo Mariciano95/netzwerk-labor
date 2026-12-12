@@ -258,7 +258,7 @@ const ssh = {
       notes: [{ at: 'spy', text: 'liest Benutzer und Passwort mit', cls: 'bad', t: 1.6 }],
       m: { ZUGANG: 'Telnet', PORT: 'TCP 23', INHALT: 'Klartext', 'STATUS': 'unsicher' },
       text: ['<b>Telnet</b> öffnet eine Sitzung über <b>TCP Port 23</b>, überträgt aber <b>unverschlüsselt</b>. Jeder, der die Frames sieht, liest Benutzername, Passwort und jeden Befehl einfach mit.',
-        'Dafür reicht ein gespiegelter Port, ein Mitschnitt im WLAN oder ein kompromittierter Rechner im selben VLAN. Telnet gehört damit in kein Produktivnetz.'],
+        'Dafür reicht ein gespiegelter Switchport (wie hier) oder ein Mitschnitt im WLAN. Ein normaler Rechner im selben geswitchten VLAN sieht fremden Unicast dagegen nicht, er müsste den Verkehr erst aktiv umlenken, etwa per ARP-Spoofing. Telnet gehört damit in kein Produktivnetz.'],
       tip: 'Auch <code>enable password</code> steht im Klartext in der Konfiguration. Nimm immer <code>enable secret</code>: das wird gehasht.' },
     { title: 'SSH: derselbe Weg, verschlüsselt', tag: 'TECHNIK', hi: ['adm', 'r1'], show: ['adm', 'sw1', 'r1', 'spy'],
       flows: [{ path: ['adm', 'sw1', 'r1'], layers: ['data', 'L4', 'L3'], label: 'SSH · TCP 22', hop: 1.0 },

@@ -173,7 +173,7 @@ pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px
 .lz-main { grid-area: main; padding: 14px 16px; min-width: 0; }
 .lz-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .lz-head .metric { position: static; }
-.lz-ctrl { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.lz-ctrl { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .lz-ctrl .btn { display: inline-flex; gap: 6px; padding: 6px 10px; font-size: 12.5px; }
 .lz-bar { display: flex; height: 38px; margin: 12px 0 8px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .lz-b { display: flex; flex-direction: column; justify-content: center; padding: 0 6px; min-width: 0; font-size: 11px; border-right: 1px solid #fff; overflow: hidden; white-space: nowrap; }

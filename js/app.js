@@ -171,8 +171,10 @@ async function importProgressFile(file) {
     return { ok: false, msg: 'Keine gültigen Fortschrittsdaten gefunden (progress/explorer/sim fehlen).' };
   }
   const progressIn = isRecord(raw.progress) ? raw.progress : hasLegacyStore ? raw : null;
-  const explorerIn = isRecord(raw.explorer) ? raw.explorer : null;
-  const simIn = isRecord(raw.sim) ? raw.sim : null;
+  // Empty sections never overwrite existing data
+  const nonEmpty = (o) => (isRecord(o) && Object.keys(o).length > 0 ? o : null);
+  const explorerIn = nonEmpty(raw.explorer);
+  const simIn = nonEmpty(raw.sim);
   let next = null;
   if (progressIn) {
     next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null, placement: null };
@@ -182,8 +184,12 @@ async function importProgressFile(file) {
     if (isRecord(progressIn.placement)) next.placement = progressIn.placement;
     sanitizeStore(next);
   }
-  const amount = (s) => (s ? Object.keys(s.done).length + Object.keys(s.goals).length + Object.keys(s.review).length + s.drill.length : 0);
-  if (!amount(next) && !explorerIn && !simIn) {
+  const amount = (s) => (s
+    ? ['done', 'seen', 'visited', 'pos', 'goals', 'review'].reduce((n, k) => n + Object.keys(s[k] || {}).length, 0)
+      + (s.drill?.length || 0) + (s.placement ? 1 : 0)
+    : 0);
+  if (next && !amount(next)) next = null;
+  if (!next && !explorerIn && !simIn) {
     return { ok: false, msg: 'Die Datei enthält keinen Fortschritt. Nichts wurde geändert.' };
   }
   if (next && amount(store) > 0) {
@@ -530,8 +536,11 @@ setInterval(() => {
   const sig = info ? JSON.stringify([info.flows.map((f) => f.state), info.table?.rows.length]) : '';
   if (sig !== inspSig) {
     inspSig = sig;
-    const focusId = $('#insp').contains(document.activeElement) ? document.activeElement.id : null;
+    const box = $('#insp');
+    const focusId = box.contains(document.activeElement) ? document.activeElement.id : null;
+    const scrollTop = box.scrollTop;
     refreshInspector();
+    box.scrollTop = scrollTop;
     if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   }
 }, 300);
@@ -1395,7 +1404,8 @@ function checkMathAnswer(raw, q) {
   const clean = String(raw ?? '').replace(/\s+/g, '');
   if (!clean) return false;
   if (q.kind === 'bin') {
-    return /^[01]{1,8}$/.test(clean) && parseInt(clean, 2) === parseInt(q.a, 2);
+    // "als 8 Bit" verlangt genau acht Stellen (führende Nullen gehören dazu)
+    return /^[01]{8}$/.test(clean) && clean === q.a;
   }
   const normInt = (s) => s.replace(/^0+(?=\d)/, '');
   if (q.prefix && clean.includes('.')) {

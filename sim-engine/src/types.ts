@@ -615,6 +615,8 @@ export interface LagGroupInfo {
   status: LagStatus;
   speedMbps: number;
   peerDeviceId?: string;
+  /** Up members excluded from the bundle because speed or switchport settings differ. */
+  suspendedMembers?: string[];
 }
 
 export type RouteSource = 'connected' | 'static' | 'ospf';
@@ -697,7 +699,8 @@ export type LabCheckKind =
   | 'stp-root'
   | 'lag-up'
   | 'ipv6-slaac'
-  | 'route6-exists';
+  | 'route6-exists'
+  | 'svi-ip';
 
 export type LabDifficulty = 'Einstieg' | 'Mittel' | 'Prüfungsnah';
 
