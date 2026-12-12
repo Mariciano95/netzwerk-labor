@@ -55,6 +55,46 @@ export const SIM_LABS = [
     durationMin: 18,
     relatedLessons: ['ospf', 'acl'],
   },
+  {
+    id: 'lab-switch-mgmt',
+    title: 'Management-Adresse für einen Switch',
+    subtitle: 'SVI in VLAN 1 und Default-Gateway für den Fernzugriff',
+    difficulty: 'Einstieg',
+    durationMin: 10,
+    relatedLessons: ['switch-if', 'cli', 'ssh'],
+  },
+  {
+    id: 'lab-ssh',
+    title: 'Fernzugriff nur per SSH',
+    subtitle: 'ACL korrigieren: SSH erlauben, Telnet sperren',
+    difficulty: 'Einstieg',
+    durationMin: 12,
+    relatedLessons: ['ssh', 'acl', 'sec-basics'],
+  },
+  {
+    id: 'lab-ipv6',
+    title: 'IPv6 mit SLAAC und statischen Routen',
+    subtitle: 'Router-Advertisement aktivieren und Rückroute ergänzen',
+    difficulty: 'Mittel',
+    durationMin: 15,
+    relatedLessons: ['ipv6', 'ipv6-typen', 'ipv6-routing'],
+  },
+  {
+    id: 'lab-lacp',
+    title: 'Link-Aggregation mit LACP',
+    subtitle: 'Zwei Uplinks zu einem logischen Port bündeln',
+    difficulty: 'Mittel',
+    durationMin: 12,
+    relatedLessons: ['etherchannel', 'stp'],
+  },
+  {
+    id: 'lab-stp',
+    title: 'Spanning Tree und Root Bridge',
+    subtitle: 'Die richtige Root Bridge per Priorität festlegen',
+    difficulty: 'Mittel',
+    durationMin: 12,
+    relatedLessons: ['stp', 'rstp'],
+  },
 ];
 
 export const SIM_PRESETS = [

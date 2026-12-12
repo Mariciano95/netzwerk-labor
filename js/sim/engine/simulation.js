@@ -1750,8 +1750,8 @@ export function createSimulation(initial) {
                         }
                     }
                 }
-                // If L3 switch has an UP SVI for frameVlan, record it as a reachable L3 neighbor!
-                if (dev.type === 'l3switch') {
+                // If an (L3 or managed L2) switch has an UP SVI for frameVlan, record it as a reachable L3 neighbor!
+                if (dev.type === 'l3switch' || dev.type === 'switch') {
                     const svi = dev.interfaces.find((i) => i.isSvi && i.up && i.vlanId === frameVlan);
                     if (svi && !(dev.id === startDev.id && svi.id === startIface.id)) {
                         const rk = `${dev.id}|${svi.id}`;
@@ -4332,11 +4332,14 @@ export function createSimulation(initial) {
             handleHubReceive(device, ingressIf, item.frame);
             return;
         }
-        if (device.type === 'switch' || device.type === 'ap') {
+        const hasMgmtSvi = device.type === 'switch' && device.interfaces.some((i) => i.isSvi && i.up);
+        if ((device.type === 'switch' && !hasMgmtSvi) || device.type === 'ap') {
             handleSwitchReceive(device, ingressIf, item.frame, false);
             return;
         }
-        if (device.type === 'l3switch') {
+        // An L2 switch with a management SVI takes the same path as an L3 switch; it never
+        // routes (isL3RouterDevice is false), it only answers traffic for its own address.
+        if (device.type === 'l3switch' || hasMgmtSvi) {
             // Routed physical port on L3 switch
             if (ingressIf.ip || ingressIf.ipv6 || ingressIf.raPrefix) {
                 handleL3Receive(device, ingressIf, item.frame);
@@ -5979,11 +5982,17 @@ export function createSimulation(initial) {
             const dev = getDeviceRef(deviceId);
             if (!dev)
                 return { ok: false, error: `Gerät "${deviceId}" nicht gefunden.` };
-            if (dev.type !== 'l3switch') {
+            if (dev.type !== 'l3switch' && dev.type !== 'switch') {
                 return {
                     ok: false,
-                    error: `SVI-Schnittstellen werden nur auf Layer-3-Switches unterstützt.`,
+                    error: `SVI-Schnittstellen gibt es nur auf Switches.`,
                 };
+            }
+            if (dev.type === 'switch') {
+                // Ein Layer-2-Switch hat genau eine Management-Adresse: eine neue ersetzt die alte
+                const other = dev.interfaces.find((i) => i.isSvi && i.vlanId !== vlanId);
+                if (other)
+                    dev.interfaces = dev.interfaces.filter((i) => i !== other);
             }
             if (!isValidVlanId(vlanId)) {
                 return { ok: false, error: 'VLAN-ID muss eine Ganzzahl zwischen 1 und 4094 sein.' };

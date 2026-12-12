@@ -84,6 +84,9 @@ export const PATH = [
       text: 'Bring den Trunk zum Laufen. Nimm danach absichtlich ein VLAN aus der erlaubten Liste und beobachte, welcher Ping scheitert.' },
     extras: [
       { href: '#/sim/lab/lab-intervlan', label: 'Simulator-Lab „Inter-VLAN-Routing (ROAS)“' },
+      { href: '#/sim/lab/lab-switch-mgmt', label: 'Simulator-Lab „Management-Adresse für einen Switch“' },
+      { href: '#/sim/lab/lab-stp', label: 'Simulator-Lab „Spanning Tree und Root Bridge“' },
+      { href: '#/sim/lab/lab-lacp', label: 'Simulator-Lab „Link-Aggregation mit LACP“' },
     ],
     check: [
       'Access-Port und Trunk-Port unterscheiden',
@@ -129,6 +132,9 @@ export const PATH = [
     mistake: '„::“ mehr als einmal in einer Adresse verwenden. Dann ist die Adresse nicht mehr eindeutig.',
     practice: { href: '#/l/ipv6/1', label: 'Lektion „IPv6-Adressen lesen & kürzen“',
       text: 'Kürze 2001:0db8:0000:0000:0000:ff00:0042:8329 so weit wie möglich und prüfe dein Ergebnis mit der Lektion.' },
+    extras: [
+      { href: '#/sim/lab/lab-ipv6', label: 'Simulator-Lab „IPv6 mit SLAAC und statischen Routen“' },
+    ],
     check: [
       'Eine IPv6-Adresse kürzen und wieder vollständig schreiben',
       'Link-Local, Global Unicast und Multicast an der Adresse erkennen',
@@ -151,6 +157,7 @@ export const PATH = [
       text: 'Löse das Lab. Ändere danach absichtlich den DNS-Server im DHCP-Pool, hole die Adresse neu und beobachte, welcher Test scheitert und welcher noch klappt.' },
     extras: [
       { href: '#/ladezeit', label: 'Ladezeit-Labor: DNS → TCP → TLS → HTTP' },
+      { href: '#/sim/lab/lab-ssh', label: 'Simulator-Lab „Fernzugriff nur per SSH“' },
     ],
     check: [
       'Die vier DHCP-Nachrichten in der richtigen Reihenfolge nennen',

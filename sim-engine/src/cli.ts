@@ -3163,7 +3163,7 @@ const classicCliDialect: CliDialect = {
                 iface = findInterface(fresh, `${parent.id}.${vid}`);
               }
             }
-          } else if (sviMatch && device.type === 'l3switch') {
+          } else if (sviMatch && (device.type === 'l3switch' || device.type === 'switch')) {
             const vid = Number(sviMatch[1]);
             if (vid >= 1 && vid <= 4094) {
               const res = ctx.addSvi(device.id, vid, '0.0.0.0', '255.255.255.255');
@@ -3349,7 +3349,7 @@ const classicCliDialect: CliDialect = {
               iface = findInterface(fresh, `${parent.id}.${vid}`);
             }
           }
-        } else if (sviMatch && device.type === 'l3switch') {
+        } else if (sviMatch && (device.type === 'l3switch' || device.type === 'switch')) {
           const vid = Number(sviMatch[1]);
           if (vid >= 1 && vid <= 4094) {
             const res = ctx.addSvi(device.id, vid, '0.0.0.0', '255.255.255.255');

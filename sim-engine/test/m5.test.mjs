@@ -21,7 +21,7 @@ function getStarter(id) {
 }
 
 test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () => {
-  assert.equal(LABS.length, 6);
+  assert.equal(LABS.length, 11);
   assert.deepEqual(
     LABS.map((l) => l.id),
     [
@@ -31,6 +31,11 @@ test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () =
       'lab-intervlan',
       'lab-dhcp-nat',
       'lab-ospf-acl',
+      'lab-switch-mgmt',
+      'lab-ssh',
+      'lab-ipv6',
+      'lab-lacp',
+      'lab-stp',
     ]
   );
 

@@ -693,7 +693,11 @@ export type LabCheckKind =
   | 'device-powered'
   | 'link-healthy'
   | 'iface-up'
-  | 'console-connected';
+  | 'console-connected'
+  | 'stp-root'
+  | 'lag-up'
+  | 'ipv6-slaac'
+  | 'route6-exists';
 
 export type LabDifficulty = 'Einstieg' | 'Mittel' | 'Prüfungsnah';
 
