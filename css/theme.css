@@ -8,7 +8,7 @@
   --paper: #fafafa; --sheet: #ffffff; --card: #ffffff; --card-2: #f4f4f5;
   --line: #e4e4e7; --line-soft: #f4f4f5; --line-strong: #d4d4d8; --edge: #e4e4e7;
   --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --muted-2: #71717a;
-  --primary: #18181b; --primary-fg: #fafafa; --ring: #a1a1aa;
+  --primary: #18181b; --primary-fg: #fafafa; --ring: #71717a;
   --green: #dcfce7; --green-2: #bbf7d0; --green-3: #16a34a; --green-tile: #f0fdf4;
   --violet: #ede9fe; --orange: #ffedd5; --yellow: #fef3c7; --blue: #dbeafe; --rose: #ffe4e6;
   --rust: #18181b; --red: #dc2626;
@@ -208,6 +208,7 @@ pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px
 .lz-cell.missing { background: #fef2f2; border-color: #fca5a5; border-style: dashed; }
 .lz-limits { margin-top: 12px; font-size: 12.5px; color: var(--muted); }
 .lz-limits summary { cursor: pointer; }
+@media (max-width: 640px) { .lz-seq { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; } .lz-seq svg { min-width: 600px; } .lz-seq::after { content: '← wischen →'; display: block; font-size: 11px; color: var(--muted-2); text-align: center; position: sticky; left: 0; } }
 @media (max-width: 900px) { .lz-grid { grid-template-columns: 1fr; grid-template-areas: "panel" "main" "tray"; } .lz-panel { position: static; } .lz-ctrl { margin-left: 0; } }
 .auto-btn { padding: 6px 10px; font-size: 12.5px; height: 34px; }
 .auto-btn.on { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }

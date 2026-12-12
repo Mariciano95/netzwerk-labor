@@ -536,7 +536,7 @@ export const ospf = {
       flows: [{ path: ['r2', 'r1', 'r3'], layers: ['data', 'L3'], label: 'Kosten 1 + 1 = 2', hop: 1.1 }],
       text: [`Jeder Router rechnet mit dem <b>SPF-Algorithmus</b> ${en('Dijkstra')} von sich aus die günstigsten Wege.`,
         'R2 nach R3: direkt kostet 10 (hier von Hand so eingestellt), über R1 nur 1 + 1 = <b>2</b>. OSPF nimmt den Weg mit den <b>geringsten Kosten</b>, also über R1.'],
-      tip: 'Kosten = Referenzbandbreite (100 Mbit/s) / Interface-Bandbreite. Darum sind 100M, 1G und 10G alle Kosten 1, wenn man es nicht ändert.' },
+      tip: 'Kosten = Referenzbandbreite / Interface-Bandbreite. Mit der verbreiteten Voreinstellung 100 Mbit/s sind 100M, 1G und 10G alle Kosten 1. Darum stellt man sie höher ein; der Simulator dieses Labors rechnet mit 1000 Mbit/s.' },
     { title: 'So schaltest du es ein', tag: 'PRAXIS', hi: ['r1'], m: { PHASE: 'Konfig', PAKET: '–', ZIEL: 'Area 0' },
       text: ['Auf R1:',
         `<pre>R1(config)# router ospf 1

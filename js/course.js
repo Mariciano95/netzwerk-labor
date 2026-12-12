@@ -594,7 +594,7 @@ export const GLOSSARY = [
   ['HSRP', 'Hot Standby Router Protocol', 'Redundanzprotokoll (FHRP): zwei Router teilen sich eine virtuelle Gateway-IP und -MAC (Active/Standby).', 'fhrp'],
   ['Implicit deny', 'implicit deny', 'Unsichtbares deny any am Ende jeder ACL.', 'acl'],
   ['Interessantes Oktett', 'interesting octet', 'Das Oktett, in dem die Subnetzmaske zwischen Netz- und Host-Bits schneidet.', 'subnet-b'],
-  ['IPv6-Kürzung', 'IPv6 compression', 'Führende Nullen je Gruppe streichen und eine zusammenhängende Null-Folge einmal durch :: ersetzen.', 'ipv6'],
+  ['IPv6-Kürzung', 'IPv6 compression', 'Führende Nullen je Gruppe streichen und höchstens eine zusammenhängende Null-Folge durch :: ersetzen.', 'ipv6'],
   ['Kapselung', 'encapsulation', 'Jede Schicht setzt ihren Header vor die Daten der Schicht darüber.', 'kapselung'],
   ['LACP', 'Link Aggregation Control Protocol', 'Offener Standard (IEEE 802.3ad / 802.1AX) zum Aushandeln eines EtherChannel (active/passive).', 'etherchannel'],
   ['Link-Local', 'link-local address', 'IPv6-Adresse aus fe80::/10, automatisch pro Interface aktiv und nur auf dem lokalen Link gültig.', 'ipv6-typen'],

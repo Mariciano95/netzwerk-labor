@@ -1212,12 +1212,20 @@ function evaluateCheck(
       };
 
       const poolExists = hasMatchingDhcpPool(liveTopo, parsedNet.network, parsedNet.mask);
-      const liveCheck = checkDeviceBinding(liveTopo);
-      if (poolExists && liveCheck.ok) {
-        return makeResult(true, liveCheck.detail);
+      const liveDev = findDevice(liveTopo, deviceId);
+      const liveIf = liveDev?.interfaces.find((i) => i.id === ifaceId);
+      if (liveDev && liveIf && !liveIf.dhcp) {
+        return makeResult(
+          false,
+          `${liveDev.name}:${ifaceId} ist statisch konfiguriert. Stelle die Schnittstelle auf DHCP um (ip address dhcp).`
+        );
       }
 
-      // Run DORA on the cloned simulation so students who configured the pool pass immediately
+      // Always prove DHCP with a fresh DORA on the isolated probe copy.
+      // Clear the client's IP, gateway and DNS first so static leftovers cannot pass.
+      probeSim.configureInterface(deviceId, ifaceId, { ip: undefined, mask: undefined });
+      probeSim.removeRoute(deviceId, '0.0.0.0', '0.0.0.0');
+      probeSim.setDnsServer(deviceId, null);
       probeSim.clearEventLog();
       const req = probeSim.requestDhcp(deviceId, ifaceId);
       const evs = req.ok ? probeSim.runToIdle() : [];

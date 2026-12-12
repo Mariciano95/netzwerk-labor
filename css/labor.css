@@ -415,8 +415,11 @@ table.t tr:nth-child(even) td { background: #f7f7f8; }
 .pe-jump { display: none; }
 .pe-wrap { display: block; }
 .pe-wrap .stage { transition: opacity .25s; }
+.pe-wrap.seqmode { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; padding: 8px 8px 10px; }
 .pe-wrap.seqmode .stage { opacity: 0; pointer-events: none; }
 .pe-wrap.seqmode .metrics { display: none; }
+.pe-wrap.seqmode .pe-seqv { position: relative; inset: auto; min-width: 0; }
+.pe-wrap.seqmode .pe-ctrl { position: relative; inset: auto; transform: none; justify-self: center; justify-content: center; flex-wrap: wrap; max-width: 100%; }
 .pe-ctrl { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 4; background: #f7f7f8e6; border: 1px solid var(--line-strong); border-radius: 12px; padding: 5px; }
 .btn.sm { padding: 5px 10px; font-size: 12px; gap: 6px; justify-content: center; min-width: 38px; }
 .pe-seqv { position: absolute; inset: 8px 0 56px; overflow: auto; padding: 0 8px; background: var(--sheet); z-index: 3; animation: fadeIn .25s ease-out; }

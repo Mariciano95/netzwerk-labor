@@ -328,12 +328,41 @@ function encodeOspfPayload(ospf) {
     writeU16(buf, 12, csum);
     return buf;
 }
+function isnFor(sessionId, side) {
+    let h = side === 'c' ? 0x811c9dc5 : 0x01000193;
+    const key = `${sessionId}:${side}`;
+    for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+}
 function encodeTcpSegment(srcPort, dstPort, tcp, seqSeed) {
     const seg = new Uint8Array(20);
     writeU16(seg, 0, srcPort & 0xffff);
     writeU16(seg, 2, dstPort & 0xffff);
-    const seqNum = (0x10000000 + seqSeed * 1024) >>> 0;
-    const ackNum = tcp.flags === 'SYN-ACK' || tcp.flags === 'ACK' ? (seqNum + 1) >>> 0 : 0;
+    // Sequence numbers belong to the connection, not to the frame: every hop of the
+    // same segment carries the same values. ISNs are derived from the session id.
+    void seqSeed;
+    const clientIsn = isnFor(tcp.sessionId, 'c');
+    const serverIsn = isnFor(tcp.sessionId, 's');
+    let seqNum = 0;
+    let ackNum = 0;
+    if (tcp.flags === 'SYN') {
+        seqNum = clientIsn;
+    }
+    else if (tcp.flags === 'SYN-ACK') {
+        seqNum = serverIsn;
+        ackNum = (clientIsn + 1) >>> 0;
+    }
+    else if (tcp.flags === 'ACK') {
+        seqNum = (clientIsn + 1) >>> 0;
+        ackNum = (serverIsn + 1) >>> 0;
+    }
+    else {
+        // RST+ACK answering a SYN to a closed port (RFC 9293, 3.10.7.1)
+        ackNum = (clientIsn + 1) >>> 0;
+    }
     writeU32(seg, 4, seqNum);
     writeU32(seg, 8, ackNum);
     seg[12] = 0x50; // Data offset = 5 (20 bytes)
@@ -343,7 +372,7 @@ function encodeTcpSegment(srcPort, dstPort, tcp, seqSeed) {
             ? 0x12
             : tcp.flags === 'ACK'
                 ? 0x10
-                : 0x04; // RST
+                : 0x14; // RST+ACK
     seg[13] = flagByte;
     writeU16(seg, 14, 65535); // Window
     return seg;

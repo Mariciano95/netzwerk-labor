@@ -173,13 +173,27 @@ async function importProgressFile(file) {
   const progressIn = isRecord(raw.progress) ? raw.progress : hasLegacyStore ? raw : null;
   const explorerIn = isRecord(raw.explorer) ? raw.explorer : null;
   const simIn = isRecord(raw.sim) ? raw.sim : null;
+  let next = null;
   if (progressIn) {
-    const next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null, placement: null };
+    next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null, placement: null };
     for (const k of fields) if (isRecord(progressIn[k])) next[k] = { ...progressIn[k] };
     if (Array.isArray(progressIn.drill)) next.drill = [...progressIn.drill];
     if (typeof progressIn.last === 'string') next.last = progressIn.last;
     if (isRecord(progressIn.placement)) next.placement = progressIn.placement;
     sanitizeStore(next);
+  }
+  const amount = (s) => (s ? Object.keys(s.done).length + Object.keys(s.goals).length + Object.keys(s.review).length + s.drill.length : 0);
+  if (!amount(next) && !explorerIn && !simIn) {
+    return { ok: false, msg: 'Die Datei enthält keinen Fortschritt. Nichts wurde geändert.' };
+  }
+  if (next && amount(store) > 0) {
+    const have = LIVE.filter((l) => store.done[l.id]).length;
+    const get = LIVE.filter((l) => next.done[l.id]).length;
+    if (!confirm(`Der Import ersetzt deinen aktuellen Fortschritt (${have} Lektionen) durch den Stand aus der Datei (${get} Lektionen). Fortfahren?`)) {
+      return { ok: false, msg: 'Import abgebrochen. Nichts wurde geändert.' };
+    }
+  }
+  if (next) {
     for (const k of fields) store[k] = next[k];
     store.drill = next.drill;
     store.last = next.last;

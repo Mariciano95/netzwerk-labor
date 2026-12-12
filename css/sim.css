@@ -1071,7 +1071,7 @@
 .sim-input:focus,
 .sim-select:focus {
   border-color: var(--line-strong);
-  outline: 2px solid var(--ring, #a1a1aa);
+  outline: 2px solid var(--ring, #71717a);
   outline-offset: 1px;
 }
 

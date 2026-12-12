@@ -1125,6 +1125,7 @@ export class Stage {
           if (fade && visible) this.retireTag(d.name);
           d.name.el.innerHTML = d.name.html = name;
           d.name.el.classList.remove('shown');
+          d.name._vis = undefined;
           d.name.animation?.cancel();
           if (fade && visible) d.name.animation = d.name.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: EXIT_MS, easing: 'ease-out' });
           d.name.sz = null;

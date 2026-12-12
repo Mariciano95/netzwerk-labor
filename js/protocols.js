@@ -445,7 +445,7 @@ export const PROTOCOLS = [
 
 /* ------------------------------ ICMP ------------------------------ */
 { id: 'icmp', name: 'ICMP', full: 'Internet Control Message Protocol', cat: 'Grundlagen L2/L3', lesson: 'paketreise',
-  desc: 'ICMP ist das Werkzeug zur Fehlersuche: ping prüft, ob ein Ziel antwortet, traceroute zeigt jeden Router auf dem Weg. Router melden über ICMP auch Fehler, etwa „TTL abgelaufen“.',
+  desc: 'ICMP ist das Werkzeug zur Fehlersuche: ping prüft, ob ein Ziel antwortet, traceroute zeigt die Router auf dem Weg, sofern sie mit ICMP antworten. Router melden über ICMP auch Fehler, etwa „TTL abgelaufen“.',
   facts: [['Schicht', '3 (Hilfsprotokoll von IP)'], ['IP-Protokoll', '1'], ['Port', 'keiner'], ['ping', 'Typ 8 → Typ 0'], ['traceroute', 'TTL 1, 2, 3 … → Typ 11'], ['Standard', 'RFC 792']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'dns'], lab: { inet: 'Provider-Router' },
@@ -647,7 +647,7 @@ export const PROTOCOLS = [
 
 /* ------------------------------ TCP ------------------------------ */
 { id: 'tcp', name: 'TCP', full: 'Transmission Control Protocol', cat: 'Transport & Web', lesson: 'tcp-udp',
-  desc: 'TCP liefert zuverlässig: Verbindung per 3-Wege-Handshake, nummerierte Bytes, Bestätigungen, erneutes Senden und Flusskontrolle. UDP spart sich das alles und ist dafür schneller.',
+  desc: 'TCP liefert zuverlässig: Verbindung per 3-Wege-Handshake, nummerierte Bytes, Bestätigungen, erneutes Senden und Flusskontrolle. UDP spart sich das alles und hat dafür weniger Overhead und Verzögerung.',
   facts: [['Schicht', '4'], ['Header', '20 Byte (UDP: 8)'], ['Aufbau', 'SYN, SYN-ACK, ACK'], ['Abbau', 'FIN, ACK, FIN, ACK'], ['Verbindungslos?', 'nein (UDP: ja)'], ['Standard', 'RFC 9293']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'web'],
@@ -755,7 +755,7 @@ export const PROTOCOLS = [
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r'], lab: { pc: 'Admin-PC' },
   cmds: [['Router-CLI', 'ip domain-name firma.local · crypto key generate rsa modulus 2048', 'Schlüssel'], ['Router-CLI', 'line vty 0 4 · transport input ssh · login local', 'Nur SSH'], ['Router-CLI', 'ip ssh version 2', '']],
-  traps: ['RSA-Schlüssel mindestens 768 Bit für SSHv2, empfohlen 2048.', 'login local braucht username … secret ….', 'transport input ssh sperrt Telnet aus.', 'Konsole: physisch, kein Netz nötig.'],
+  traps: ['RSA-Schlüssel: mindestens 2048 Bit. 768 Bit ist nur die technische Untergrenze vieler Geräte.', 'login local braucht username … secret ….', 'transport input ssh sperrt Telnet aus.', 'Konsole: physisch, kein Netz nötig.'],
   phases: ['Version', 'Schlüssel', 'Verschlüsselt', 'Vergleich'],
   packets: [
     P('r', 'pc', 'SSHv2', 'Server: Protocol (SSH-2.0-Laborrouter_1.0)', [E(MAC.r, MAC.pc), IP('192.168.1.1', '192.168.1.10', 6), TCP(22, 51515, 'PSH, ACK', 1, 1, { server: true }), line('SSH', 'Banner', 'SSH-2.0-Laborrouter_1.0', 'Versionskennung vor dem Schlüsselaustausch.')],
@@ -813,7 +813,7 @@ export const PROTOCOLS = [
   nodes: ['r', 'r2'], extra: { r2: { kind: 'router', pos: [6, 1.2], label: 'R2', sub: 'RID 2.2.2.2' } },
   links: [['r', 'r2', { lb: '10.0.12.0/30 · Kosten 1' }]], lab: { r: 'R1' }, sub: { r: 'RID 1.1.1.1' },
   cmds: [['Router-CLI', 'router ospf 1 · network 10.0.12.0 0.0.0.3 area 0', 'Aktivieren'], ['Router-CLI', 'show ip ospf neighbor', 'Nachbarn: FULL?'], ['Router-CLI', 'show ip route ospf', 'O-Routen']],
-  traps: ['Für Nachbarschaft müssen Area, Hello/Dead, Subnetz, Authentifizierung und MTU passen.', 'Router-ID: manuell, sonst höchste Loopback-IP, sonst höchste aktive IP.', 'Kosten = 100 Mbit / Bandbreite (Referenz anpassen!).', 'Zustände: Down, Init, 2-Way, ExStart, Exchange, Loading, Full.'],
+  traps: ['Für Nachbarschaft müssen Area, Hello/Dead, Subnetz, Authentifizierung und MTU passen.', 'Router-ID: manuell, sonst höchste Loopback-IP, sonst höchste aktive IP.', 'Kosten = Referenzbandbreite / Bandbreite; oft voreingestellt 100 Mbit/s (anpassen!), im Simulator 1000 Mbit/s.', 'Zustände: Down, Init, 2-Way, ExStart, Exchange, Loading, Full.'],
   phases: ['Hello', 'Datenbank', 'Bestätigung'],
   packets: [
     P('r', 'r2', 'OSPF', 'Hello Packet  RID 1.1.1.1  Area 0', [E(MAC.r, '01:00:5e:00:00:05'), IP('10.0.12.1', '224.0.0.5', 89, { ttl: 1, note: { dst: '224.0.0.5: alle OSPF-Router.' } }),
@@ -949,7 +949,7 @@ export const TRIES = {
   ipv6: [['Aus welchem Paket lernt der Host sein Präfix?', 2, 'Router Advertisement, Präfix 2001:db8:1::/64.'], ['Welches Paket prüft, ob die neue Adresse schon vergeben ist?', 3, 'Neighbor Solicitation als DAD, Quelle ::.']],
   dot1q: [['In welchem Frame steckt die VLAN-ID?', 2, 'Nur auf dem Trunk trägt der Frame den 802.1Q-Tag.']],
   stp: [['Welche BPDU kommt nicht von der Root Bridge?', 3, 'SW2 gibt die Root weiter, mit Kosten 4.']],
-  lldp: [['Welches Paket versteht jedes Gerät, egal von welchem Hersteller?', 2, 'LLDP ist der offene Standard (IEEE 802.1AB).']],
+  lldp: [['Welches Paket nutzt den offenen, herstellerübergreifenden Standard für Nachbarerkennung?', 2, 'LLDP ist der offene Standard (IEEE 802.1AB); ein Gerät muss ihn aber unterstützen und eingeschaltet haben.']],
   dhcp: [['Welches Paket nennt dem Client zum ersten Mal eine IP-Adresse?', 2, 'Das Offer, Feld yiaddr.'], ['Ab welchem Paket darf der PC die Adresse benutzen?', 4, 'Erst nach dem ACK.']],
   dns: [['Wo steht die IP-Adresse von www.example.com?', 2, 'In der Antwort (A-Record).'], ['Welches Paket fragt nach dem Mailserver einer Domain?', 3, 'Typ MX.']],
   nat: [['In welchem Paket ist die Quell-IP zum ersten Mal öffentlich?', 2, 'Nach R1: 203.0.113.2 statt 192.168.1.10.']],

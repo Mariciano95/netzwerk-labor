@@ -200,7 +200,7 @@ export const PATH = [
       'Gültiges JSON von ungültigem unterscheiden',
     ],
     challenge: { q: 'Eine REST-API antwortet mit 401. Was fehlt?',
-      a: 'Eine gültige Anmeldung, zum Beispiel ein Token. 401 heißt „nicht angemeldet“, 403 hieße „angemeldet, aber nicht berechtigt“.' },
+      a: 'Eine gültige Anmeldung, zum Beispiel ein Token. 401 heißt „nicht angemeldet“, 403 hieße: Der Server hat die Anfrage verstanden, verweigert sie aber, typischerweise weil die Anmeldung keine Berechtigung hat.' },
   },
 ];
 

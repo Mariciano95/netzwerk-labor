@@ -407,14 +407,23 @@ test('M4 per-link fault injection: cableCut failover, deterministic lossPct, MTU
   assert.ok(faultDrops.length >= 2, 'lossPct=100 must drop all probes with fault-dropped');
   assert.ok(faultDrops[0].reason.includes('100 %'));
 
-  // 6. mtu: 100 drops oversized ICMP ping (106 B) with mtu-dropped and emits ICMP Type 3 Code 4
+  // 6. MTU applies to the IP packet (92 B), not the Ethernet frame (106 B)
   assert.equal(sim.setLinkFaults('link-2', { mtu: 100 }).ok, true);
+  sim.clearEventLog();
+  sim.ping('pc-1', '192.168.2.20', { count: 1, timeoutMs: 300 });
+  assert.equal(
+    sim.runToIdle().filter((e) => e.kind === 'decision' && e.action === 'mtu-dropped').length,
+    0,
+    'A 92-byte IP packet fits into MTU 100'
+  );
+  // mtu: 90 drops the 92-byte IP packet with mtu-dropped and emits ICMP Type 3 Code 4
+  assert.equal(sim.setLinkFaults('link-2', { mtu: 90 }).ok, true);
   sim.clearEventLog();
   sim.ping('pc-1', '192.168.2.20', { count: 1, timeoutMs: 300 });
   const mtuEvs = sim.runToIdle();
   const mtuDrops = mtuEvs.filter((e) => e.kind === 'decision' && e.action === 'mtu-dropped');
-  assert.ok(mtuDrops.length >= 1, 'MTU 100 must drop 106-byte ICMP frame');
-  assert.ok(mtuDrops[0].reason.includes('überschreitet Link-MTU (100 B)'));
+  assert.ok(mtuDrops.length >= 1, 'MTU 90 must drop the 92-byte IP packet');
+  assert.ok(mtuDrops[0].reason.includes('überschreitet Link-MTU (90 B)'));
 
   // Verify captured packets & PCAP export work for real simulation traffic
   const captured = sim.getCapturedPackets();
@@ -557,7 +566,7 @@ test('M4 troubleshooting helpers: computeSubnetInfo, diffRouteTables, and diagno
   aclSim.ping('pc-1', '172.31.99.1', { count: 1, timeoutMs: 300 });
   aclSim.runToIdle();
   // MTU drop on link-1
-  aclSim.setLinkFaults('link-1', { mtu: 100 });
+  aclSim.setLinkFaults('link-1', { mtu: 90 });
   aclSim.ping('pc-1', '10.0.1.1', { count: 1, timeoutMs: 300 });
   aclSim.runToIdle();
 

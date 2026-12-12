@@ -83,10 +83,15 @@ test('Link down mid-path triggers dropped decision and ICMP unreachable', () => 
   sim.ping('pc-1', '192.168.30.20', { count: 1, timeoutMs: 1000 });
   const events = sim.runToIdle();
 
+  // The connected/static route over the dead link disappears, so R1 has no route
   const r1Drop = events.find(
-    (e) => e.kind === 'decision' && e.deviceId === 'r-1' && e.action === 'dropped'
+    (e) => e.kind === 'decision' && e.deviceId === 'r-1' && (e.action === 'unreachable' || e.action === 'dropped')
   );
   assert.ok(r1Drop, 'R1 should drop transit packet when outgoing link is down');
+  assert.ok(
+    !sim.getRoutes('r-1').some((r) => r.dst === '10.0.12.0' && r.type === 'connected'),
+    'Connected route over a down link must be removed'
+  );
 
   const cliLines = events.filter((e) => e.kind === 'cli:output').flatMap((e) => e.lines);
   assert.ok(

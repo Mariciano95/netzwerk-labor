@@ -778,6 +778,14 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   const tcpSessions = new Map<string, TcpSession>();
   const dhcpClientPending = new Map<string, DhcpClientPending>();
   const dhcpLeasesMap = new Map<string, DhcpLease[]>();
+  // Client side: what each DHCP client holds, so the lease can expire on the client too
+  const dhcpClientLeases = new Map<
+    string,
+    { deviceId: string; ifaceId: string; ip: string; gateway?: string; dns?: string; expiresAtMs: number }
+  >();
+  // Server side: offered addresses held briefly so parallel clients get different offers
+  const dhcpOfferHolds = new Map<string, Array<{ ip: string; mac: string; expiresAtMs: number }>>();
+  const DHCP_OFFER_HOLD_MS = 5000;
   const natTables = new Map<string, NatTranslation[]>();
   const aclHitCounters = new Map<string, Map<string, { ruleHits: number[]; implicitDenyHits: number }>>();
   const ospfNeighborsMap = new Map<string, OspfNeighbor[]>();
@@ -850,6 +858,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     tcpSessions: Array<[string, TcpSession]>;
     dhcpClientPending: Array<[string, DhcpClientPending]>;
     dhcpLeasesMap: Array<[string, DhcpLease[]]>;
+    dhcpClientLeases?: Array<[string, { deviceId: string; ifaceId: string; ip: string; gateway?: string; dns?: string; expiresAtMs: number }]>;
     natTables: Array<[string, NatTranslation[]]>;
     aclHitCounters: Array<
       [string, Array<[string, { ruleHits: number[]; implicitDenyHits: number }]>]
@@ -1054,6 +1063,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         k,
         arr.map((l) => ({ ...l })),
       ]),
+      dhcpClientLeases: Array.from(dhcpClientLeases.entries()).map(([k, v]) => [k, { ...v }]),
       natTables: Array.from(natTables.entries()).map(([k, arr]) => [
         k,
         arr.map((t) => ({ ...t })),
@@ -1161,6 +1171,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     for (const [k, arr] of snap.dhcpLeasesMap) {
       dhcpLeasesMap.set(k, arr.map((l) => ({ ...l })));
     }
+    dhcpClientLeases.clear();
+    for (const [k, v] of snap.dhcpClientLeases ?? []) dhcpClientLeases.set(k, { ...v });
+    dhcpOfferHolds.clear();
     natTables.clear();
     for (const [k, arr] of snap.natTables) {
       natTables.set(k, arr.map((t) => ({ ...t })));
@@ -1316,7 +1329,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   }
 
   function getInterfaceRef(device: DeviceSpec, ifaceId: string): InterfaceSpec | undefined {
-    return device.interfaces.find((i) => i.id === ifaceId || i.name === ifaceId);
+    return device.interfaces.find((i) => i.id === ifaceId) ?? device.interfaces.find((i) => i.name === ifaceId);
   }
 
   function getLinkForPort(
@@ -1466,6 +1479,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     tcpSessions.clear();
     dhcpClientPending.clear();
     dhcpLeasesMap.clear();
+    dhcpClientLeases.clear();
+    dhcpOfferHolds.clear();
     natTables.clear();
     aclHitCounters.clear();
     eventLog.length = 0;
@@ -2458,6 +2473,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
 
     const adj = new Map<string, OspfEdge[]>();
+    const dupRidNotes: string[] = [];
     for (const dev of ospfDevs) {
       const edges: OspfEdge[] = [];
       const neighList: OspfNeighbor[] = [];
@@ -2486,6 +2502,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
           const cost = ospfLinkCost(peer.minSpeedMbps);
           const peerRid = routerIdByDev.get(peer.device.id) ?? getOspfRouterId(peer.device);
+          if (peerRid === routerIdByDev.get(dev.id)) {
+            // Duplicate router ID: real OSPF refuses the adjacency
+            dupRidNotes.push(`OSPF: ${dev.name} und ${peer.device.name} haben dieselbe Router-ID ${peerRid} — keine Nachbarschaft auf ${iface.name}`);
+            continue;
+          }
           const peerIp6Parsed = peer.iface.ipv6 ? parseIpv6Cidr(peer.iface.ipv6) : null;
           const peerIp6 = peerIp6Parsed?.ip ?? getInterfaceLinkLocal(peer.device, peer.iface);
 
@@ -2706,6 +2727,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     for (const [k, v] of nextRoutes6.entries()) ospfRoutes6Map.set(k, v);
 
     if (emitEvents && (changed || forceEmitOnLoad)) {
+      for (const reason of dupRidNotes) emit({ kind: 'state:change', reason });
       emit({ kind: 'ospf:converge', routerCount: ospfDevs.length });
     }
   }
@@ -2717,9 +2739,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   function computeRoutes(device: DeviceSpec): ResolvedRoute[] {
     const routes: ResolvedRoute[] = [];
 
-    // Connected routes from UP interfaces with valid IP + mask
+    // Connected routes only from operational interfaces (admin up AND link up)
     for (const iface of device.interfaces) {
-      if (!iface.up || !iface.ip || !iface.mask) continue;
+      if (!iface.ip || !iface.mask || !isInterfaceOperational(device, iface)) continue;
       if (!isValidIpv4(iface.ip) || !isValidMask(iface.mask)) continue;
       const prefix = maskToPrefix(iface.mask);
       routes.push({
@@ -2800,7 +2822,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       if (!isInSubnet(dstIp, route.dst, route.mask)) continue;
       if (route.type === 'connected' && route.ifaceId) {
         const outIface = getInterfaceRef(device, route.ifaceId);
-        if (outIface && outIface.up) {
+        if (outIface && isInterfaceOperational(device, outIface)) {
           return { route, outIface, nextHopIp: dstIp };
         }
         continue;
@@ -2808,7 +2830,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       // Static or OSPF route
       if (route.ifaceId) {
         const outIface = getInterfaceRef(device, route.ifaceId);
-        if (outIface && outIface.up) {
+        if (outIface && isInterfaceOperational(device, outIface)) {
           return { route, outIface, nextHopIp: route.nextHop ?? dstIp };
         }
       }
@@ -3247,8 +3269,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const wireBytes = encodeWireFrame(frame);
     const summary = summarizeFrame(frame);
 
-    // 1. Per-Link MTU Check
-    if (faults?.mtu !== undefined && wireBytes.length > faults.mtu) {
+    // 1. Per-Link MTU Check — MTU limits the L3 packet, not the Ethernet frame
+    const l2Overhead = 14 + (frame.tagged === true ? 4 : 0);
+    const l3Bytes = Math.max(0, wireBytes.length - l2Overhead);
+    if (faults?.mtu !== undefined && (frame.ethType === 'IPv4' || frame.ethType === 'IPv6') && l3Bytes > faults.mtu) {
       recordCapturedPacket(frame, link.id, device.id, conn.peerDeviceId, wireBytes, true);
       const proto: PacketProtocol =
         frame.ethType === 'IPv6' ? 'IPv6' : frame.ethType === 'IPv4' ? 'IPv4' : 'ETH';
@@ -3256,8 +3280,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         device.id,
         'mtu-dropped',
         proto,
-        `MTU überschritten (${wireBytes.length} B > ${faults.mtu} B)`,
-        `Paketgröße (${wireBytes.length} B) überschreitet Link-MTU (${faults.mtu} B)`,
+        `MTU überschritten (${l3Bytes} B > ${faults.mtu} B)`,
+        `IP-Paketgröße (${l3Bytes} B) überschreitet Link-MTU (${faults.mtu} B)`,
         summary
       );
       if (frame.ethType === 'IPv4' && frame.ipv4) {
@@ -3892,6 +3916,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       for (const l of leases) {
         if (l.mac !== dhcp.clientMac) usedIps.add(l.ip);
       }
+      const holds = (dhcpOfferHolds.get(device.id) ?? []).filter((h) => timeMs < h.expiresAtMs);
+      dhcpOfferHolds.set(device.id, holds);
+      for (const h of holds) {
+        if (h.mac !== dhcp.clientMac) usedIps.add(h.ip);
+      }
 
       if (dhcp.msgType === 'discover') {
         let offerIp = leases.find((l) => l.mac === dhcp.clientMac && l.pool === pool.name)?.ip;
@@ -3907,6 +3936,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           }
         }
         if (!offerIp) return;
+        const heldIp = offerIp;
+        const otherHolds = holds.filter((h) => h.mac !== dhcp.clientMac);
+        otherHolds.push({ ip: heldIp, mac: dhcp.clientMac, expiresAtMs: timeMs + DHCP_OFFER_HOLD_MS });
+        dhcpOfferHolds.set(device.id, otherHolds);
 
         const offerFrame: WireFrame = {
           id: nextPacketId(),
@@ -3968,6 +4001,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         };
         if (existingIdx !== -1) leases[existingIdx] = lease;
         else leases.push(lease);
+        dhcpOfferHolds.set(device.id, holds.filter((h) => h.mac !== dhcp.clientMac));
 
         const ackFrame: WireFrame = {
           id: nextPacketId(),
@@ -4056,6 +4090,14 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
     if (dhcp.msgType === 'ack' && dhcp.offeredIp && dhcp.mask) {
       dhcpClientPending.delete(device.id);
+      dhcpClientLeases.set(`${device.id}|${ingressIf.id}`, {
+        deviceId: device.id,
+        ifaceId: ingressIf.id,
+        ip: dhcp.offeredIp,
+        ...(dhcp.gateway ? { gateway: dhcp.gateway } : {}),
+        ...(dhcp.dns ? { dns: dhcp.dns } : {}),
+        expiresAtMs: timeMs + (dhcp.leaseTimeSec ?? 3600) * 1000,
+      });
       ingressIf.ip = dhcp.offeredIp;
       ingressIf.mask = dhcp.mask;
 
@@ -4242,6 +4284,53 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
   }
 
+  // Which TCP ports a device listens on. No per-device config yet: defaults by role.
+  const TCP_LISTEN_BY_TYPE: Partial<Record<DeviceSpec['type'], number[]>> = {
+    server: [21, 22, 25, 53, 80, 110, 143, 443, 8080],
+    cloud: [80, 443],
+    router: [22, 23],
+    l3switch: [22, 23],
+    switch: [22, 23],
+    firewall: [22, 443],
+    ap: [22, 80, 443],
+  };
+  function listensOnTcp(device: DeviceSpec, port: number): boolean {
+    return (TCP_LISTEN_BY_TYPE[device.type] ?? []).includes(port);
+  }
+
+  function replyTcp(
+    device: DeviceSpec,
+    srcIp: string,
+    dstIp: string,
+    srcPort: number,
+    dstPort: number,
+    flags: TcpPayload['flags'],
+    sessionId: TcpPayload['sessionId'],
+    isIpv6: boolean
+  ): void {
+    if (isIpv6) {
+      originateIpv6(device, srcIp, {
+        srcIp: dstIp,
+        dstIp: srcIp,
+        hopLimit: 64,
+        protocol: 'TCP',
+        srcPort: dstPort,
+        dstPort: srcPort,
+        tcp: { flags, sessionId },
+      });
+    } else {
+      originateIpv4(device, srcIp, {
+        srcIp: dstIp,
+        dstIp: srcIp,
+        ttl: 64,
+        protocol: 'TCP',
+        srcPort: dstPort,
+        dstPort: srcPort,
+        tcp: { flags, sessionId },
+      });
+    }
+  }
+
   function handleLocalTcp(
     device: DeviceSpec,
     srcIp: string,
@@ -4252,39 +4341,29 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     isIpv6: boolean
   ): void {
     if (tcp.flags === 'SYN') {
-      if (isIpv6) {
-        originateIpv6(device, srcIp, {
-          srcIp: dstIp,
-          dstIp: srcIp,
-          hopLimit: 64,
-          protocol: 'TCP',
-          srcPort: dstPort,
-          dstPort: srcPort,
-          tcp: { flags: 'SYN-ACK', sessionId: tcp.sessionId },
-        });
+      if (listensOnTcp(device, dstPort)) {
+        replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'SYN-ACK', tcp.sessionId, isIpv6);
       } else {
-        originateIpv4(device, srcIp, {
-          srcIp: dstIp,
-          dstIp: srcIp,
-          ttl: 64,
-          protocol: 'TCP',
-          srcPort: dstPort,
-          dstPort: srcPort,
-          tcp: { flags: 'SYN-ACK', sessionId: tcp.sessionId },
-        });
+        replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'RST', tcp.sessionId, isIpv6);
       }
       return;
     }
 
-    if (tcp.flags === 'SYN-ACK') {
+    if (tcp.flags === 'SYN-ACK' || tcp.flags === 'RST') {
       const session = tcpSessions.get(tcp.sessionId);
       if (!session || session.finished || session.deviceId !== device.id) return;
       session.finished = true;
       const rtt = Math.max(0.1, timeMs - session.sentAtMs);
+      if (tcp.flags === 'RST') {
+        emitCliOutput(device.id, [
+          `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} abgelehnt (RST, RTT=${rtt.toFixed(1)} ms) — Port geschlossen, dort läuft kein Dienst.`,
+        ]);
+        return;
+      }
+      // Third step of the handshake.
+      replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'ACK', tcp.sessionId, isIpv6);
       const isHttp = session.dstPort === 80 || session.dstPort === 443 || session.dstPort === 8080;
-      const msg = isHttp
-        ? `TCP/HTTP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN-ACK, RTT=${rtt.toFixed(1)} ms) — HTTP/1.1 200 OK`
-        : `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN-ACK, RTT=${rtt.toFixed(1)} ms)`;
+      const msg = `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN → SYN-ACK → ACK, RTT=${rtt.toFixed(1)} ms)${isHttp ? ' — HTTP/1.1 200 OK' : ''}`;
       emitCliOutput(device.id, [msg]);
     }
   }
@@ -4567,6 +4646,19 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           frameVlan = nativeVlan;
         }
       }
+    }
+
+    // VLAN must exist in the switch's VLAN database (deleted VLAN = port inactive)
+    if (managedSwitch && device.vlans && frameVlan !== 1 && !device.vlans.some((v) => v.id === frameVlan)) {
+      emitDecision(
+        device.id,
+        'vlan-dropped',
+        '802.1Q',
+        `VLAN ${frameVlan} existiert nicht`,
+        `VLAN ${frameVlan} fehlt in der VLAN-Datenbank von ${device.name} — Frame an ${ingressIf.name} verworfen (Port inaktiv)`,
+        summary
+      );
+      return;
     }
 
     // 4. Per-VLAN MAC learning on logical ingress port
@@ -5274,12 +5366,6 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (frame.ethType === 'IPv4' && frame.ipv4) {
       let ipv4 = frame.ipv4;
 
-      // DHCP broadcast/local handling (never routed or ACL-blocked as transit)
-      if (ipv4.protocol === 'DHCP' && ipv4.dhcp) {
-        handleLocalDhcp(device, ingressIf, ipv4);
-        return;
-      }
-
       // Opportunistically learn/refresh ARP for direct same-subnet senders
       if (ingressIf.ip && ingressIf.mask && isInSubnet(ipv4.srcIp, ingressIf.ip, ingressIf.mask)) {
         learnArp(device, ingressIf, ipv4.srcIp, frame.srcMac);
@@ -5291,7 +5377,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           ? 'icmp'
           : ipv4.protocol === 'TCP'
             ? 'tcp'
-            : ipv4.protocol === 'UDP' || ipv4.protocol === 'DNS'
+            : ipv4.protocol === 'UDP' || ipv4.protocol === 'DNS' || ipv4.protocol === 'DHCP'
               ? 'udp'
               : 'ip';
       if (
@@ -5309,6 +5395,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           summary
         )
       ) {
+        return;
+      }
+
+      // DHCP is ordinary UDP 67/68: the ingress ACL above applies, then local handling
+      if (ipv4.protocol === 'DHCP' && ipv4.dhcp) {
+        handleLocalDhcp(device, ingressIf, ipv4);
         return;
       }
 
@@ -5945,8 +6037,31 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     ]);
   }
 
+  function expireDhcpClientLeases(): void {
+    for (const [key, lease] of dhcpClientLeases) {
+      if (timeMs < lease.expiresAtMs) continue;
+      dhcpClientLeases.delete(key);
+      const dev = getDeviceRef(lease.deviceId);
+      const iface = dev ? getInterfaceRef(dev, lease.ifaceId) : undefined;
+      if (!dev || !iface || iface.ip !== lease.ip) continue;
+      delete iface.ip;
+      delete iface.mask;
+      if (lease.gateway && dev.routes) {
+        dev.routes = dev.routes.filter(
+          (r) => !(r.dst === '0.0.0.0' && r.mask === '0.0.0.0' && r.nextHop === lease.gateway)
+        );
+      }
+      if (lease.dns && dev.dnsServer === lease.dns) delete dev.dnsServer;
+      emitCliOutput(dev.id, [
+        `DHCP-Lease für ${lease.ip} auf ${iface.name} abgelaufen — Adresse, Gateway und DNS entfernt. Neu anfordern mit dhclient.`,
+      ]);
+      emit({ kind: 'state:change', reason: `DHCP-Lease ${lease.ip} auf ${dev.name} abgelaufen` });
+    }
+  }
+
   function processScheduledItem(item: ScheduledItem): void {
     timeMs = Math.max(timeMs, item.timeMs);
+    if (dhcpClientLeases.size > 0) expireDhcpClientLeases();
     switch (item.kind) {
       case 'frame-deliver':
         handleFrameDeliver(item);
@@ -7003,6 +7118,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           return { ok: false, error: 'Access-VLAN muss eine Ganzzahl zwischen 1 und 4094 sein.' };
         }
         nextAccessVlan = patch.accessVlan;
+        // Like real switches: assigning a missing access VLAN creates it.
+        if (!dev.vlans) dev.vlans = [{ id: 1, name: 'default' }];
+        if (!dev.vlans.some((v) => v.id === patch.accessVlan)) {
+          dev.vlans.push({ id: patch.accessVlan, name: `VLAN${String(patch.accessVlan).padStart(4, '0')}` });
+          dev.vlans.sort((a, b) => a.id - b.id);
+        }
       }
 
       if (patch.nativeVlan !== undefined) {
@@ -8011,9 +8132,13 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
             recordAutoCheckpoint();
           }
         }
-        if (targetMs > timeMs) {
+        const next = queue.peek();
+        const limitReached = count >= maxEvents && next !== undefined && next.timeMs <= targetMs;
+        // Only jump to the target when no earlier event is still waiting
+        if (!limitReached && targetMs > timeMs) {
           timeMs = targetMs;
         }
+        if (dhcpClientLeases.size > 0) expireDhcpClientLeases();
       } finally {
         currentStepCollector = prev;
       }
