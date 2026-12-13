@@ -1,5 +1,6 @@
 import { formatCidr, intToIp, ipToInt, isValidIpv4, isValidMask, maskToPrefix, networkAddress, parseCidr, } from './ip.js';
 import { isValidIpv6, macToLinkLocal } from './ipv6.js';
+import { execStandardExt, EXT_HELP_LINES } from './cli-ext.js';
 export function createCliSession() {
     return { classicMode: 'user' };
 }
@@ -1104,7 +1105,36 @@ function execLinuxShell(ctx, device, rawInput, dialect) {
 const STANDARD_COMMANDS = [
     'show interfaces',
     'show ip route',
+    'show ospf neighbors',
     'show ip ospf neighbor',
+    'show interfaces brief',
+    'show config',
+    'show config saved',
+    'save config',
+    'show lldp',
+    'show lldp neighbors',
+    'show lldp neighbors detail',
+    'show vrrp',
+    'show vrrp detail',
+    'show ntp',
+    'show clock',
+    'show log',
+    'show ssh',
+    'show management',
+    'show port-security',
+    'show dhcp-snooping',
+    'show dhcp-snooping bindings',
+    'show arp-inspection',
+    'show arp-inspection interfaces',
+    'set lldp enable',
+    'set lldp disable',
+    'set ipv6 forwarding enable',
+    'set ipv6 forwarding disable',
+    'set ssh key rsa 2048',
+    'set ssh version 2',
+    'set management telnet disable',
+    'set management ssh enable',
+    'set management login local-users',
     'show arp',
     'show mac-table',
     'show vlans',
@@ -1139,12 +1169,28 @@ const STANDARD_COMMANDS = [
     'set route6',
     'delete route6',
     'set hostname',
+    'set vrrp',
+    'set syslog server',
+    'set ntp server',
+    'set domain',
+    'set user',
+    'set nat source',
+    'set nat static',
+    'set dhcp pool',
+    'set dhcp exclude',
+    'set ospf passive',
+    'set ospf reference-bandwidth',
+    'set dhcp-snooping',
+    'set arp-inspection',
+    'set lag hash',
+    'set timezone',
     'clear mac-table',
     'ping',
     'traceroute',
     'clear',
     'help',
 ];
+let bypassStandardExt = false;
 const standardDialect = {
     id: 'standard',
     label: 'Standard (Neutral)',
@@ -1186,6 +1232,15 @@ const standardDialect = {
                 'vlan',
                 'trunk',
                 'lag',
+                'description',
+                'speed',
+                'duplex',
+                'stp',
+                'port-security',
+                'lldp',
+                'dhcp-relay',
+                'dhcp-snooping',
+                'arp-inspection',
             ]) {
                 if (opt.startsWith(last))
                     out.add(`${prefix}${opt}`);
@@ -1215,13 +1270,26 @@ const standardDialect = {
         }
         return Array.from(out).sort();
     },
-    exec(ctx, device, rawInput) {
+    exec(ctx, device, rawInput, session) {
         const prompt = this.getPrompt(device, { classicMode: 'priv' });
         const tokens = tokenize(rawInput);
         if (tokens.length === 0) {
             return { ok: true, lines: [], prompt, dialect: 'standard' };
         }
         const cmd = tokens[0].toLowerCase();
+        if (!bypassStandardExt) {
+            const ext = execStandardExt(ctx, device, tokens, prompt, (line) => {
+                bypassStandardExt = true;
+                try {
+                    return standardDialect.exec(ctx, device, line, session);
+                }
+                finally {
+                    bypassStandardExt = false;
+                }
+            }, (line) => standardDialect.exec(ctx, device, line, session));
+            if (ext)
+                return ext;
+        }
         if (cmd === 'clear') {
             const sub = tokens.slice(1).join(' ').toLowerCase();
             if (!sub) {
@@ -1247,7 +1315,7 @@ const standardDialect = {
                     'Standard-CLI (herstellerneutral) — Befehle:',
                     '  show interfaces                               Schnittstellen, IP, MAC und Link-Status',
                     '  show ip route | show ipv6 route               IPv4-/IPv6-Routing-Tabelle (C/S/O)',
-                    '  show ip ospf neighbor                         OSPF-Nachbarn (Area 0)',
+                    '  show ospf neighbors                           OSPF-Nachbarn (Area 0)',
                     '  show dhcp leases | show dns records           DHCP-Leases / DNS-Einträge',
                     '  show nat translations | show access-lists     NAT/PAT-Tabelle / ACLs mit Treffern',
                     '  show ipv6 interface | show ipv6 neighbors     IPv6-Adressen & NDP-Nachbarn',
@@ -1268,13 +1336,14 @@ const standardDialect = {
                     '  show stp | set stp enable|disable|priority    Spanning Tree konfigurieren',
                     '  show lag                                      Link-Aggregation-Status anzeigen',
                     '  set ospf enable|disable|router-id|network ... OSPF (Area 0) konfigurieren',
-                    '  set nat enable|disable|inside|outside <if>    NAT/PAT-Overload konfigurieren',
+                    '  set nat enable|disable|inside|outside <if>    NAT/PAT (masquerade) konfigurieren',
                     '  set acl <name> <permit|deny> <proto> ...      ACL-Regel hinzufügen / delete acl <name>',
                     '  set route <cidr|default> via <gw>             Statische IPv4-Route / delete route',
                     '  set route6 <cidr|default> via <gw>            Statische IPv6-Route / delete route6',
                     '  set hostname <name>                           Gerätenamen ändern',
                     '  ping [-c N] <ip|ipv6|host> | traceroute <ip>  Diagnose starten',
                     '  clear | help | ?                              Konsole leeren / Hilfe',
+                    ...EXT_HELP_LINES,
                 ],
             };
         }
@@ -1349,7 +1418,7 @@ const standardDialect = {
             return {
                 ok: false,
                 lines: [
-                    `Unbekannter show-Befehl: "${target}". Verfügbar: interfaces, ip route, ip ospf neighbor, arp, mac-table, vlans, stp, lag, dhcp leases, dns records, nat translations, access-lists, ipv6 interface|route|neighbors.`,
+                    `Unbekannter show-Befehl: "${target}". Verfügbar: interfaces [brief], interface <if>, config [saved], ip route, ospf neighbors, arp, mac-table, vlans, stp, lag, dhcp leases, dns records, nat translations, access-lists, ipv6 interface|route|neighbors, lldp neighbors, vrrp, ntp, clock, log, ssh, management, port-security, dhcp-snooping, arp-inspection.`,
                 ],
                 prompt,
                 dialect: 'standard',
@@ -1773,6 +1842,14 @@ const standardDialect = {
                     return {
                         ok: false,
                         lines: ['Verwendung: set route6 <ipv6-cidr|default> via <Next-Hop-IPv6> [dev <if>]'],
+                        prompt,
+                        dialect: 'standard',
+                    };
+                }
+                if (gw && /^fe[89ab]/i.test(gw) && !devName) {
+                    return {
+                        ok: false,
+                        lines: [`Fehler: Link-Local-Next-Hop ${gw} braucht ein Ausgangs-Interface, z. B. "set route6 ${dstTok} via ${gw} dev eth1". fe80:: gibt es auf jedem Link.`],
                         prompt,
                         dialect: 'standard',
                     };

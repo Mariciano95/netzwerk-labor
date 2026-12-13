@@ -1966,7 +1966,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         if (av && av !== 1) l2Chips.push(vlanPillHtml(av, 'Access'));
       }
       const cg = ifA?.channelGroup || ifB?.channelGroup;
-      if (cg) l2Chips.push(`<span class="sim-l2-tag tag-lag">Po${esc(cg)}</span>`);
+      if (cg) l2Chips.push(`<span class="sim-l2-tag tag-lag">lag${esc(cg)}</span>`);
       const stpA = swA ? sim.getStpState?.(devA.id) : null;
       const stpB = swB ? sim.getStpState?.(devB.id) : null;
       const stpPortA = stpA?.enabled ? (stpA.ports?.[link.a.ifaceId] || stpA.ports?.[ifA?.name]) : null;
@@ -2294,7 +2294,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-swport-grid">
               <select class="sim-select sim-sp-lag-grp" aria-label="LAG-Gruppe für ${esc(iface.name)}">
                 <option value=""${!chGrp ? ' selected' : ''}>LAG: —</option>
-                ${lagChoices.map((g) => `<option value="${esc(g)}"${Number(chGrp) === g ? ' selected' : ''}>Po${esc(g)}</option>`).join('')}
+                ${lagChoices.map((g) => `<option value="${esc(g)}"${Number(chGrp) === g ? ' selected' : ''}>lag${esc(g)}</option>`).join('')}
               </select>
               <select class="sim-select sim-sp-lag-mode" aria-label="LAG-Modus für ${esc(iface.name)}" ${chGrp ? '' : 'disabled'}>
                 <option value="active"${chMode === 'active' ? ' selected' : ''}>LACP Aktiv</option>
@@ -3935,7 +3935,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
     const resolvePortName = (dev, key) => {
       if (!key) return '—';
-      if (/^po\d+$/i.test(String(key))) return String(key).replace(/^po/i, 'Po');
+      if (/^(?:po|lag)\d+$/i.test(String(key))) return String(key).replace(/^(?:po|lag)/i, 'lag');
       const found = dev?.interfaces?.find((i) => i.id === key || i.name === key);
       return found ? found.name : key;
     };
@@ -4216,7 +4216,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         const memberNames = (g.members || []).map((m) => resolvePortName(selDev, m)).join(', ');
         const statusCls = g.status === 'up' ? 'up' : g.status === 'mismatch' ? 'mismatch' : 'down';
         const statusLabel = g.status === 'up' ? 'Aktiv' : g.status === 'mismatch' ? 'Konflikt' : 'Down';
-        const chanName = String(g.name || `Po${g.group}`).replace(/^po(\d+)$/i, 'Po$1');
+        const chanName = String(g.name || `lag${g.group}`).replace(/^(?:po|lag)(\d+)$/i, 'lag$1');
         return `
           <tr>
             <td><b>${esc(chanName)}</b></td>

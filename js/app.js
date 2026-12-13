@@ -1698,21 +1698,27 @@ function renderSpick() {
         <tr><td>fremdes Netz</td><td>an Standard-Gateway</td></tr><tr><td>MAC</td><td>wechselt pro Hop</td></tr><tr><td>IP</td><td>bleibt Ende-zu-Ende</td></tr><tr><td>TTL</td><td>−1 pro Router</td></tr></table></div>
     </div>
     <div class="card box" style="margin-top:14px"><h3><span class="n">6</span>CLI-BEFEHLE</h3>
-      <div class="grid2"><pre>show interfaces
+      <div class="grid2"><pre>show interfaces brief
 show mac-table
 show vlans
 show stp
 show lag
+show lldp neighbors
 show ospf neighbors
+show vrrp
 show nat translations
 show access-lists
 show arp
 show ip route
-show config</pre><pre>set vlan 10 name VERKAUF
-set interface port1 mode access
-set interface port1 vlan 10
+show config | include vlan</pre><pre>set vlan 10 name VERKAUF
+set interface eth2 mode access
+set interface eth2 vlan 10
+set interface eth3-5 down
 set interface eth1 mode trunk
+set interface eth2 stp edge
+set interface eth2 port-security enable
 set route default via 10.0.0.1
+set vrrp 1 interface eth0 ip 10.0.0.1
 save config</pre></div></div>
     <div class="grid3" style="margin-top:14px">
       <div class="card box"><h3><span class="n">7</span>PORTS</h3><table class="t"><tr><th>TCP</th></tr><tr><td>FTP 20/21 · SSH 22 · Telnet 23</td></tr><tr><td>SMTP 25 · HTTP 80 · HTTPS 443</td></tr><tr><th>UDP</th></tr><tr><td>DHCP 67/68 · TFTP 69 · SNMP 161</td></tr><tr><td>Syslog 514 · DNS 53 (auch TCP)</td></tr></table></div>

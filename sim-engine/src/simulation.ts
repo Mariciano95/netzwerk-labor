@@ -102,6 +102,9 @@ import type {
   TopologyJSON,
   TracerouteOptions,
   VlanSpec,
+  VrrpGroupConfig,
+  VrrpGroupStatus,
+  LldpNeighbor,
 } from './types.js';
 
 const DEFAULT_LINK_LATENCY_MS = 12;
@@ -147,6 +150,8 @@ interface DhcpPayload {
   serverIp?: string;
   poolName?: string;
   leaseTimeSec?: number;
+  /** Relay agent address (set by a DHCP relay, RFC 2131 giaddr). */
+  giaddr?: string;
 }
 
 interface DnsPayload {
@@ -698,6 +703,7 @@ function cloneInterfaceSpec(iface: InterfaceSpec): InterfaceSpec {
     ...(iface.aclOut !== undefined ? { aclOut: iface.aclOut } : {}),
     ...(iface.media !== undefined ? { media: iface.media } : {}),
     ...(iface.speedMbps !== undefined ? { speedMbps: iface.speedMbps } : {}),
+    ...(iface.ext !== undefined ? { ext: JSON.parse(JSON.stringify(iface.ext)) } : {}),
   };
 }
 
@@ -756,6 +762,7 @@ function cloneDeviceSpec(dev: DeviceSpec): DeviceSpec {
     ...(dev.powered !== undefined ? { powered: dev.powered } : {}),
     ...(dev.powerWatts !== undefined ? { powerWatts: dev.powerWatts } : {}),
     ...(dev.redundantPsu !== undefined ? { redundantPsu: dev.redundantPsu } : {}),
+    ...(dev.ext !== undefined ? { ext: JSON.parse(JSON.stringify(dev.ext)) } : {}),
   };
 }
 
@@ -773,6 +780,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   let dnsTxCounter = 3000;
   let ephemeralPortCounter = 49152;
   let natPortCounter = 10000;
+  // VRRP: current master per group and network ("<group>|<network>/<mask>" -> deviceId)
+  const vrrpMasters = new Map<string, string>();
+  // Port security: dynamically learned (non-sticky) secure MACs per "<deviceId>|<ifaceId>"
+  const portSecurityDynamic = new Map<string, Set<string>>();
 
   const queue = new EventQueue<ScheduledItem>();
   const eventLog: SimEvent[] = [];
@@ -1487,6 +1498,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   function clearRuntimeState(): void {
     timeMs = 0;
     queue.clear();
+    vrrpMasters.clear();
+    portSecurityDynamic.clear();
     arpTables.clear();
     ipv6Neighbors.clear();
     macTables.clear();
@@ -2180,7 +2193,245 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     };
   }
 
+
+  /* ------------------------------------------------------------------------
+   * Neutral-CLI features: VRRP, LLDP, BPDU Guard, Port Security
+   * ------------------------------------------------------------------------ */
+
+  function vrrpVirtualMac(group: number): string {
+    return `00:00:5e:00:01:${(group & 0xff).toString(16).padStart(2, '0')}`;
+  }
+
+  interface VrrpCandidate {
+    dev: DeviceSpec;
+    iface: InterfaceSpec;
+    cfg: VrrpGroupConfig;
+    /** Effective priority: 255 for the address owner (RFC 5798 §5.2.4). */
+    priority: number;
+  }
+
+  function vrrpKey(cfg: VrrpGroupConfig, iface: InterfaceSpec): string | null {
+    if (!iface.ip || !iface.mask) return null;
+    return `${cfg.group}|${networkAddress(iface.ip, iface.mask)}/${iface.mask}`;
+  }
+
+  function vrrpCandidatesByKey(): Map<string, VrrpCandidate[]> {
+    const byKey = new Map<string, VrrpCandidate[]>();
+    for (const dev of topology.devices) {
+      if (!isL3RouterDevice(dev) || !isDevicePowered(dev)) continue;
+      for (const cfg of dev.ext?.vrrp ?? []) {
+        const iface = dev.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
+        if (!iface || !isInterfaceOperational(dev, iface)) continue;
+        const key = vrrpKey(cfg, iface);
+        if (!key || !isInSubnet(cfg.vip, iface.ip!, iface.mask!)) continue;
+        const priority = iface.ip === cfg.vip ? 255 : cfg.priority;
+        const list = byKey.get(key) ?? [];
+        list.push({ dev, iface, cfg, priority });
+        byKey.set(key, list);
+      }
+    }
+    return byKey;
+  }
+
+  function vrrpBetter(a: VrrpCandidate, b: VrrpCandidate): boolean {
+    if (a.priority !== b.priority) return a.priority > b.priority;
+    return ipToInt(a.iface.ip!) > ipToInt(b.iface.ip!);
+  }
+
+  /** Re-run the VRRP election; a new master announces itself with a gratuitous ARP. */
+  function recomputeVrrp(emitEvents: boolean): void {
+    const byKey = vrrpCandidatesByKey();
+    for (const key of Array.from(vrrpMasters.keys())) {
+      if (!byKey.has(key)) vrrpMasters.delete(key);
+    }
+    for (const [key, cands] of byKey.entries()) {
+      let best = cands[0];
+      for (const c of cands) if (vrrpBetter(c, best)) best = c;
+      const currentId = vrrpMasters.get(key);
+      const current = cands.find((c) => c.dev.id === currentId);
+      let next = best;
+      // Without preemption a running master keeps its role (the owner with 255 always preempts)
+      if (current && current !== best && !best.cfg.preempt && best.priority !== 255) next = current;
+      if (next.dev.id === currentId) continue;
+      vrrpMasters.set(key, next.dev.id);
+      if (!emitEvents) continue;
+      const vmac = vrrpVirtualMac(next.cfg.group);
+      const garp: WireFrame = {
+        id: nextPacketId(),
+        ethType: 'ARP',
+        srcMac: vmac,
+        dstMac: BROADCAST_MAC,
+        arp: { op: 'request', senderMac: vmac, senderIp: next.cfg.vip, targetMac: '00:00:00:00:00:00', targetIp: next.cfg.vip },
+      };
+      emitDecision(
+        next.dev.id,
+        'forwarded',
+        'ARP',
+        `VRRP: ${next.dev.name} wird Master`,
+        `${next.dev.name} übernimmt VRRP-Gruppe ${next.cfg.group} (virtuelle IP ${next.cfg.vip}, Priorität ${next.priority}) und meldet die virtuelle MAC ${vmac} per Gratuitous ARP`,
+        summarizeFrame(garp)
+      );
+      transmitFrame(next.dev, next.iface, garp);
+    }
+  }
+
+  /** VRRP groups this device currently serves as master (optionally only on one interface). */
+  function vrrpMasteredOn(
+    device: DeviceSpec,
+    iface?: InterfaceSpec
+  ): Array<VrrpGroupConfig & { virtualMac: string }> {
+    const out: Array<VrrpGroupConfig & { virtualMac: string }> = [];
+    for (const cfg of device.ext?.vrrp ?? []) {
+      const ifc = device.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
+      if (!ifc || (iface && ifc.id !== iface.id && iface.parentId === undefined)) continue;
+      if (iface && iface.parentId !== undefined && ifc.id !== iface.id) continue;
+      const key = vrrpKey(cfg, ifc);
+      if (key && vrrpMasters.get(key) === device.id) out.push({ ...cfg, virtualMac: vrrpVirtualMac(cfg.group) });
+    }
+    return out;
+  }
+
+  function getVrrpStatus(deviceId: string): VrrpGroupStatus[] {
+    const dev = getDeviceRef(deviceId);
+    if (!dev) return [];
+    const byKey = vrrpCandidatesByKey();
+    return (dev.ext?.vrrp ?? []).map((cfg) => {
+      const ifc = dev.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
+      const key = ifc ? vrrpKey(cfg, ifc) : null;
+      const masterId = key ? vrrpMasters.get(key) : undefined;
+      const master = masterId ? getDeviceRef(masterId) : undefined;
+      const masterCand = key ? byKey.get(key)?.find((c) => c.dev.id === masterId) : undefined;
+      const active = Boolean(key && byKey.get(key)?.some((c) => c.dev.id === dev.id));
+      return {
+        ...cfg,
+        state: !active ? 'init' : masterId === dev.id ? 'master' : 'backup',
+        ...(master ? { masterDeviceId: master.id, masterName: master.name } : {}),
+        ...(masterCand?.iface.ip ? { masterIp: masterCand.iface.ip } : {}),
+        virtualMac: vrrpVirtualMac(cfg.group),
+      };
+    });
+  }
+
+  function lldpCapable(dev: DeviceSpec): boolean {
+    return dev.type === 'switch' || dev.type === 'l3switch' || dev.type === 'router' || dev.type === 'ap';
+  }
+
+  function lldpCapabilities(dev: DeviceSpec): string {
+    if (dev.type === 'switch') return 'Bridge';
+    if (dev.type === 'l3switch') return 'Bridge, Router';
+    if (dev.type === 'ap') return 'WLAN-AP';
+    return 'Router';
+  }
+
+  /** LLDP neighbor table: built from what the peers announce (TTL 120 s). */
+  function getLldpNeighbors(deviceId: string): LldpNeighbor[] {
+    const dev = getDeviceRef(deviceId);
+    if (!dev || !lldpCapable(dev) || !isDevicePowered(dev) || dev.ext?.lldpEnabled === false) return [];
+    const out: LldpNeighbor[] = [];
+    for (const iface of dev.interfaces) {
+      if (isLogicalInterface(iface) || !iface.up || iface.ext?.lldpRx === false) continue;
+      const conn = getLinkForPort(dev.id, iface.id);
+      if (!conn || !isDataLinkUp(conn.link)) continue;
+      const peer = getDeviceRef(conn.peerDeviceId);
+      const peerIf = peer ? getInterfaceRef(peer, conn.peerIfaceId) : undefined;
+      if (!peer || !peerIf || !peerIf.up || !isDevicePowered(peer) || !lldpCapable(peer)) continue;
+      if (peer.ext?.lldpEnabled === false || peerIf.ext?.lldpTx === false) continue;
+      const mgmt = peer.interfaces.find((i) => i.ip && i.up)?.ip;
+      out.push({
+        localIface: iface.name,
+        neighborName: peer.name,
+        neighborPort: peerIf.name,
+        capabilities: lldpCapabilities(peer),
+        ttlSec: 120,
+        ...(mgmt ? { managementIp: mgmt } : {}),
+      });
+    }
+    return out;
+  }
+
+  /** Lock a port like a protection feature would ("gesperrt" until set … up). */
+  function lockPort(dev: DeviceSpec, iface: InterfaceSpec, reason: 'bpdu-guard' | 'port-security', detail: string): void {
+    iface.up = false;
+    iface.ext = { ...(iface.ext ?? {}), blocked: reason };
+    emitDecision(
+      dev.id,
+      'dropped',
+      reason === 'bpdu-guard' ? 'STP' : 'ETH',
+      `${iface.name} gesperrt (${reason === 'bpdu-guard' ? 'BPDU Guard' : 'Port Security'})`,
+      detail,
+      {
+        id: nextPacketId(),
+        ethType: 'ARP',
+        protocol: reason === 'bpdu-guard' ? 'STP' : 'ETH',
+        srcMac: iface.mac,
+        dstMac: reason === 'bpdu-guard' ? '01:80:c2:00:00:00' : iface.mac,
+        label: `${iface.name} gesperrt`,
+      }
+    );
+    emitCliOutput(dev.id, [`%${reason === 'bpdu-guard' ? 'BPDU-GUARD' : 'PORT-SECURITY'}: ${iface.name} gesperrt. Freigabe mit "set interface ${iface.name} up".`]);
+  }
+
+  /** BPDU Guard: a guarded port that hears another STP switch is locked. */
+  function applyBpduGuard(): boolean {
+    let changed = false;
+    for (const dev of topology.devices) {
+      if (!isSwitchDevice(dev) || !isDevicePowered(dev)) continue;
+      for (const iface of dev.interfaces) {
+        if (!iface.ext?.bpduGuard || !iface.up || isLogicalInterface(iface)) continue;
+        const conn = getLinkForPort(dev.id, iface.id);
+        if (!conn || !isDataLinkUp(conn.link)) continue;
+        const peer = getDeviceRef(conn.peerDeviceId);
+        const peerIf = peer ? getInterfaceRef(peer, conn.peerIfaceId) : undefined;
+        if (!peer || !peerIf || !peerIf.up || !isDevicePowered(peer) || !isStpEnabled(peer)) continue;
+        lockPort(
+          dev,
+          iface,
+          'bpdu-guard',
+          `BPDU Guard auf ${dev.name}:${iface.name}: Dort sollte nur ein Endgerät hängen, es kam aber eine BPDU von ${peer.name}. Port gesperrt.`
+        );
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Port security on switch ingress: true = frame may pass. */
+  function checkPortSecurity(dev: DeviceSpec, iface: InterfaceSpec, frame: WireFrame, summary: PacketSummary): boolean {
+    const ps = iface.ext?.portSecurity;
+    if (!ps?.enabled) return true;
+    const mac = frame.srcMac.toLowerCase();
+    const key = `${dev.id}|${iface.id}`;
+    const dyn = portSecurityDynamic.get(key) ?? new Set<string>();
+    portSecurityDynamic.set(key, dyn);
+    if (ps.macs.includes(mac) || dyn.has(mac)) return true;
+    if (ps.macs.length + dyn.size < ps.max) {
+      if (ps.sticky) ps.macs.push(mac);
+      else dyn.add(mac);
+      emitDecision(dev.id, 'forwarded', 'ETH', `Port Security: ${mac} gelernt`, `${dev.name}:${iface.name} lernt ${mac} als sichere Adresse${ps.sticky ? ' (sticky, bleibt in der Konfiguration)' : ''}`, summary);
+      return true;
+    }
+    ps.violations = (ps.violations ?? 0) + 1;
+    if (ps.violation === 'shutdown') {
+      lockPort(dev, iface, 'port-security', `Port Security auf ${dev.name}:${iface.name}: unbekannte MAC ${mac}, erlaubt sind ${ps.max}. Port gesperrt.`);
+      recomputeL2Topology(true);
+      emit({ kind: 'state:change', reason: `Port Security sperrt ${dev.name}:${iface.name}` });
+    } else {
+      emitDecision(
+        dev.id,
+        'dropped',
+        'ETH',
+        `Port Security: ${mac} verworfen`,
+        ps.violation === 'restrict'
+          ? `Port Security (restrict) auf ${dev.name}:${iface.name}: Frame von ${mac} verworfen, Verstoß gezählt (${ps.violations}) und gemeldet`
+          : `Port Security (protect) auf ${dev.name}:${iface.name}: Frame von ${mac} still verworfen`,
+        summary
+      );
+    }
+    return false;
+  }
+
   function recomputeL2Topology(emitEvents: boolean, forceEmitOnLoad = false): void {
+    applyBpduGuard();
     const prevStp = new Map<string, StpState>();
     for (const [k, v] of stpStates.entries()) {
       prevStp.set(k, v);
@@ -2237,6 +2488,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
     ensureIpv6LinkLocals();
     recomputeOspf(emitEvents, forceEmitOnLoad);
+    recomputeVrrp(emitEvents);
   }
 
   /* ------------------------------------------------------------------------
@@ -2462,8 +2714,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     return null;
   }
 
-  function ospfLinkCost(speedMbps: number): number {
-    return Math.max(1, Math.floor(1000 / Math.max(1, speedMbps)));
+  function ospfLinkCost(speedMbps: number, refMbps = 1000): number {
+    return Math.max(1, Math.floor(refMbps / Math.max(1, speedMbps)));
   }
 
   function getInterfaceSpeedMbps(dev: DeviceSpec, iface: InterfaceSpec): number {
@@ -2524,9 +2776,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         if (areaA === null || !iface.ip || !iface.mask) continue;
 
         const netA = networkAddress(iface.ip, iface.mask);
+        // Passive interface: the network is still advertised, but no Hellos and no neighbors
+        if (iface.ext?.ospfPassive) continue;
         const l2Peers = discoverL2Neighbors(dev, iface);
         for (const peer of l2Peers) {
           if (!isL3RouterDevice(peer.device) || !peer.device.ospf?.enabled) continue;
+          if (peer.iface.ext?.ospfPassive) continue;
           const areaB = getOspfInterfaceArea(peer.device, peer.iface);
           if (areaB === null || areaB !== areaA) continue;
           if (!peer.iface.ip || !peer.iface.mask) continue;
@@ -2540,7 +2795,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           if (seenKey.has(key)) continue;
           seenKey.add(key);
 
-          const cost = ospfLinkCost(peer.minSpeedMbps);
+          const cost = ospfLinkCost(peer.minSpeedMbps, dev.ext?.ospfRefBwMbps);
           const peerRid = routerIdByDev.get(peer.device.id) ?? getOspfRouterId(peer.device);
           if (peerRid === routerIdByDev.get(dev.id)) {
             // Duplicate router ID: real OSPF refuses the adjacency
@@ -3183,6 +3438,33 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       nat.outsideIface === outIface.id || nat.outsideIface === outIface.name;
     if (!isInside || !isOutside) return ipv4;
 
+    // Static 1:1 NAT wins over PAT: the inside host always appears as the same outside address
+    const staticMap = (device.ext?.natStatic ?? []).find((m) => m.inside === ipv4.srcIp);
+    if (staticMap) {
+      const label = `${staticMap.inside} → ${staticMap.outside} (statisch)`;
+      emitDecision(
+        device.id,
+        'nat-translated',
+        'NAT',
+        `Statisches NAT ${staticMap.inside} → ${staticMap.outside}`,
+        `Statisches NAT (${ingressIf.name} → ${outIface.name}): Quelladresse ${staticMap.inside} wird 1:1 zu ${staticMap.outside}, Ports bleiben gleich`,
+        { ...summary, srcIp: staticMap.outside, natTranslated: label }
+      );
+      return { ...ipv4, srcIp: staticMap.outside, natTranslated: label };
+    }
+
+    // PAT only for the configured source networks (masquerade); none configured = all inside hosts
+    const sources = device.ext?.natSources ?? [];
+    if (
+      sources.length > 0 &&
+      !sources.some((cidr) => {
+        const parsed = parseCidr(cidr);
+        return Boolean(parsed && isInSubnet(ipv4.srcIp, parsed.network, parsed.mask));
+      })
+    ) {
+      return ipv4;
+    }
+
     const info = getNatProtoAndPorts(ipv4);
     if (!info) return ipv4;
 
@@ -3247,6 +3529,21 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
     const isOutside =
       nat.outsideIface === ingressIf.id || nat.outsideIface === ingressIf.name;
+    const staticIn = isOutside
+      ? (device.ext?.natStatic ?? []).find((m) => m.outside === ipv4.dstIp)
+      : undefined;
+    if (staticIn) {
+      const label = `${staticIn.outside} → ${staticIn.inside} (statisch)`;
+      emitDecision(
+        device.id,
+        'nat-translated',
+        'NAT',
+        `Statisches NAT → ${staticIn.inside}`,
+        `Statisches NAT an ${ingressIf.name}: Ziel ${staticIn.outside} wird 1:1 zu ${staticIn.inside}`,
+        { ...summary, dstIp: staticIn.inside, natTranslated: label }
+      );
+      return { ipv4: { ...ipv4, dstIp: staticIn.inside, natTranslated: label }, translated: true };
+    }
     if (!isOutside || ipv4.dstIp !== ingressIf.ip) {
       return { ipv4, translated: false };
     }
@@ -3536,6 +3833,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     frame: WireFrame
   ): boolean {
     if (!outIface.up) return false;
+    // A VRRP master sends packets from the virtual IP with the virtual MAC
+    if (frame.ipv4 && frame.srcMac === outIface.mac && device.ext?.vrrp?.length) {
+      const g = vrrpMasteredOn(device, outIface).find((x) => x.vip === frame.ipv4!.srcIp);
+      if (g) frame = { ...frame, srcMac: g.virtualMac };
+    }
 
     // ROAS subinterface: tag with 802.1Q VLAN and send out parent physical port
     if (outIface.parentId) {
@@ -3984,6 +4286,82 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const dhcp = ipv4.dhcp;
     if (!dhcp) return;
 
+    // Relay agent (RFC 2131 §4.1): a client broadcast on an interface with a relay target
+    // is forwarded as unicast to the server, with giaddr set to the receiving interface.
+    const relayTarget = ingressIf.ext?.dhcpRelay;
+    if (
+      (dhcp.msgType === 'discover' || dhcp.msgType === 'request') &&
+      !dhcp.giaddr &&
+      relayTarget &&
+      ingressIf.ip &&
+      isL3RouterDevice(device)
+    ) {
+      const relayed: Ipv4Payload = {
+        srcIp: ingressIf.ip,
+        dstIp: relayTarget,
+        ttl: 64,
+        protocol: 'DHCP',
+        srcPort: 67,
+        dstPort: 67,
+        dhcp: { ...dhcp, giaddr: ingressIf.ip },
+      };
+      emitDecision(
+        device.id,
+        'forwarded',
+        'DHCP',
+        `DHCP-Relay an ${relayTarget}`,
+        `${device.name} ist DHCP-Relay auf ${ingressIf.name}: ${dhcp.msgType} von ${dhcp.clientMac} geht per Unicast an ${relayTarget}, giaddr ${ingressIf.ip}`,
+        summarizeFrame({ id: nextPacketId(), ethType: 'IPv4', srcMac: ingressIf.mac, dstMac: ingressIf.mac, ipv4: relayed })
+      );
+      originateIpv4(device, relayTarget, relayed);
+      return;
+    }
+
+    // Relay agent: the server's answer to our giaddr goes back onto the client segment
+    if ((dhcp.msgType === 'offer' || dhcp.msgType === 'ack') && dhcp.giaddr && ipv4.dstIp === dhcp.giaddr) {
+      const clientIf = device.interfaces.find((i) => i.ip === dhcp.giaddr && i.up);
+      if (!clientIf) return;
+      const back: WireFrame = {
+        id: nextPacketId(),
+        ethType: 'IPv4',
+        srcMac: clientIf.mac,
+        dstMac: dhcp.clientMac,
+        ipv4: {
+          srcIp: clientIf.ip!,
+          dstIp: dhcp.offeredIp ?? '255.255.255.255',
+          ttl: 64,
+          protocol: 'DHCP',
+          srcPort: 67,
+          dstPort: 68,
+          dhcp,
+        },
+      };
+      emitDecision(
+        device.id,
+        'forwarded',
+        'DHCP',
+        `DHCP-Relay zurück: ${dhcp.msgType}`,
+        `${device.name} gibt die Antwort des DHCP-Servers (${dhcp.msgType} ${dhcp.offeredIp ?? ''}) auf ${clientIf.name} an ${dhcp.clientMac} weiter`,
+        summarizeFrame(back)
+      );
+      transmitFrame(device, clientIf, back);
+      return;
+    }
+
+    // Server replies go straight back on the segment, or via the relay agent (giaddr)
+    const sendDhcpReply = (frame: WireFrame): void => {
+      if (dhcp.giaddr && frame.ipv4) {
+        originateIpv4(device, dhcp.giaddr, {
+          ...frame.ipv4,
+          dstIp: dhcp.giaddr,
+          dstPort: 67,
+          dhcp: { ...frame.ipv4.dhcp!, giaddr: dhcp.giaddr },
+        });
+      } else {
+        transmitFrame(device, ingressIf, frame);
+      }
+    };
+
     // Server handling Discover or Request
     if (
       (dhcp.msgType === 'discover' || dhcp.msgType === 'request') &&
@@ -3992,7 +4370,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       ingressIf.ip &&
       ingressIf.mask
     ) {
-      const pool = device.dhcpPools.find((p) => isInSubnet(ingressIf.ip!, p.network, p.mask));
+      // Behind a relay the pool is chosen by giaddr (the client's network), not by our interface
+      const poolSelector = dhcp.giaddr ?? ingressIf.ip;
+      const pool = device.dhcpPools.find((p) => isInSubnet(poolSelector, p.network, p.mask));
       if (!pool) return;
 
       let leases = dhcpLeasesMap.get(device.id);
@@ -4005,6 +4385,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       dhcpLeasesMap.set(device.id, leases);
 
       const usedIps = new Set<string>(device.interfaces.map((i) => i.ip).filter(Boolean) as string[]);
+      for (const ex of device.ext?.dhcpExcluded ?? []) usedIps.add(ex);
       for (const l of leases) {
         if (l.mac !== dhcp.clientMac) usedIps.add(l.ip);
       }
@@ -4053,7 +4434,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
               clientHostname: dhcp.clientHostname,
               offeredIp: offerIp,
               mask: pool.mask,
-              gateway: pool.gateway ?? ingressIf.ip,
+              gateway: pool.gateway ?? dhcp.giaddr ?? ingressIf.ip,
               dns: pool.dns,
               serverIp: ingressIf.ip,
               poolName: pool.name,
@@ -4069,7 +4450,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           `DHCP-Server ${device.name} (Pool "${pool.name}") bietet ${offerIp}/${maskToPrefix(pool.mask)} für ${dhcp.clientHostname} (${dhcp.clientMac}) an`,
           summarizeFrame(offerFrame)
         );
-        transmitFrame(device, ingressIf, offerFrame);
+        sendDhcpReply(offerFrame);
         return;
       }
 
@@ -4087,7 +4468,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           mac: dhcp.clientMac,
           hostname: dhcp.clientHostname,
           pool: pool.name,
-          ...(pool.gateway ?? ingressIf.ip ? { gateway: pool.gateway ?? ingressIf.ip } : {}),
+          ...(pool.gateway ?? dhcp.giaddr ?? ingressIf.ip ? { gateway: pool.gateway ?? dhcp.giaddr ?? ingressIf.ip } : {}),
           ...(pool.dns ? { dns: pool.dns } : {}),
           leasedAtMs: timeMs,
           expiresAtMs: timeMs + leaseSec * 1000,
@@ -4131,7 +4512,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           `DHCP-Server ${device.name} bestätigt Lease ${reqIp}/${maskToPrefix(pool.mask)} für ${dhcp.clientHostname} (${dhcp.clientMac})`,
           summarizeFrame(ackFrame)
         );
-        transmitFrame(device, ingressIf, ackFrame);
+        sendDhcpReply(ackFrame);
         return;
       }
       return;
@@ -4563,7 +4944,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
     // Router Solicitation (RS) -> router with raPrefix responds with RA
     if (ic.type === 'rs') {
-      if (!ingressIf.raPrefix) return;
+      // Only a forwarding router sends Router Advertisements
+      if (!ingressIf.raPrefix || device.ext?.ipv6Forwarding === false) return;
       const routerLL = ingressIf.ipv6LinkLocal ?? macToLinkLocal(ingressIf.mac);
       if (ic.targetMac && isValidIpv6(ipv6.srcIp)) {
         learnIpv6Neighbor(device, ingressIf, ipv6.srcIp, ic.targetMac);
@@ -4676,6 +5058,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   ): void {
     const summary = summarizeFrame(frame);
     const managedSwitch = isSwitchDevice(device);
+    if (managedSwitch && !checkPortSecurity(device, ingressIf, frame, summary)) return;
 
     // 1. LAG status check on ingress (mismatched/down LAG member ports do not forward)
     if (managedSwitch && ingressIf.channelGroup !== undefined) {
@@ -5197,7 +5580,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
 
     // L2 MAC destination filter (accept unicast to ingressIf, broadcast, and IPv6 multicast)
-    if (!isBroadcastOrMulticastMac(frame.dstMac) && frame.dstMac !== ingressIf.mac) {
+    if (
+      !isBroadcastOrMulticastMac(frame.dstMac) &&
+      frame.dstMac !== ingressIf.mac &&
+      !vrrpMasteredOn(device, ingressIf).some((g) => g.virtualMac === frame.dstMac)
+    ) {
       emitDecision(
         device.id,
         'dropped',
@@ -5213,17 +5600,31 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (frame.ethType === 'ARP' && frame.arp) {
       const arp = frame.arp;
       if (arp.op === 'request') {
-        if (ingressIf.ip && arp.targetIp === ingressIf.ip) {
+        // Addresses this interface answers for: its own IP, a VRRP virtual IP while master,
+        // and static NAT outside addresses on the NAT outside interface.
+        const vrrpOwned = vrrpMasteredOn(device, ingressIf).find((g) => g.vip === arp.targetIp);
+        const natOutside =
+          device.nat?.enabled &&
+          (device.nat.outsideIface === ingressIf.id || device.nat.outsideIface === ingressIf.name) &&
+          (device.ext?.natStatic ?? []).some((m) => m.outside === arp.targetIp);
+        const answerIp =
+          ingressIf.ip && arp.targetIp === ingressIf.ip
+            ? ingressIf.ip
+            : vrrpOwned || natOutside
+              ? arp.targetIp
+              : undefined;
+        const answerMac = vrrpOwned ? vrrpOwned.virtualMac : ingressIf.mac;
+        if (answerIp) {
           learnArp(device, ingressIf, arp.senderIp, arp.senderMac);
           const replyFrame: WireFrame = {
             id: nextPacketId(),
             ethType: 'ARP',
-            srcMac: ingressIf.mac,
+            srcMac: answerMac,
             dstMac: arp.senderMac,
             arp: {
               op: 'reply',
-              senderMac: ingressIf.mac,
-              senderIp: ingressIf.ip,
+              senderMac: answerMac,
+              senderIp: answerIp,
               targetMac: arp.senderMac,
               targetIp: arp.senderIp,
             },
@@ -5232,8 +5633,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
             device.id,
             'arp-reply',
             'ARP',
-            `ARP-Reply für ${ingressIf.ip}`,
-            `ARP-Request für eigene Adresse ${ingressIf.ip} von ${arp.senderIp} — sende Unicast-ARP-Reply (${ingressIf.mac})`,
+            `ARP-Reply für ${answerIp}`,
+            vrrpOwned
+              ? `ARP-Request für die virtuelle IP ${answerIp} (VRRP-Gruppe ${vrrpOwned.group}): ${device.name} ist Master und antwortet mit der virtuellen MAC ${answerMac}`
+              : answerIp === ingressIf.ip
+                ? `ARP-Request für eigene Adresse ${answerIp} von ${arp.senderIp}: sende Unicast-ARP-Reply (${answerMac})`
+                : `ARP-Request für die statische NAT-Adresse ${answerIp}: ${device.name} antwortet stellvertretend (${answerMac})`,
             summarizeFrame(replyFrame)
           );
           transmitFrame(device, ingressIf, replyFrame);
@@ -5407,6 +5812,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         return;
       }
 
+      if (device.ext?.ipv6Forwarding === false) {
+        emitDecision(
+          device.id,
+          'dropped',
+          'IPv6',
+          'IPv6-Forwarding aus',
+          `${device.name} hat IPv6-Forwarding ausgeschaltet (set ipv6 forwarding disable): Paket an ${canonicalDst6} wird nicht geroutet`,
+          summary
+        );
+        return;
+      }
+
       const nextHopLimit = ipv6.hopLimit - 1;
       if (nextHopLimit <= 0) {
         emitDecision(
@@ -5524,7 +5941,14 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       }
 
       // DHCP is ordinary UDP 67/68: the ingress ACL above applies, then local handling
-      if (ipv4.protocol === 'DHCP' && ipv4.dhcp) {
+      // Relayed (unicast) DHCP for another router is ordinary transit traffic
+      if (
+        ipv4.protocol === 'DHCP' &&
+        ipv4.dhcp &&
+        (!isL3RouterDevice(device) ||
+          ipv4.dstIp === '255.255.255.255' ||
+          device.interfaces.some((i) => i.ip === ipv4.dstIp))
+      ) {
         handleLocalDhcp(device, ingressIf, ipv4);
         return;
       }
@@ -5537,7 +5961,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const isLocal =
         !natIn.translated &&
         (isLoopbackIp(ipv4.dstIp) ||
-          device.interfaces.some((i) => i.up && i.ip === ipv4.dstIp));
+          device.interfaces.some((i) => i.up && i.ip === ipv4.dstIp) ||
+          vrrpMasteredOn(device).some((g) => g.vip === ipv4.dstIp));
 
       if (isLocal) {
         emitDecision(
@@ -7093,6 +7518,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         delete iface.mask;
       }
       iface.up = nextUp;
+      // Re-enabling clears a protection lock (BPDU Guard / Port Security)
+      if (patch.up === true && iface.ext?.blocked) {
+        delete iface.ext.blocked;
+        portSecurityDynamic.delete(`${dev.id}|${iface.id}`);
+      }
       if (nextMac !== iface.mac) {
         iface.mac = nextMac;
         if (iface.ipv6LinkLocal) iface.ipv6LinkLocal = macToLinkLocal(nextMac);
@@ -7106,6 +7536,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       } else if (l3Affected) {
         ensureIpv6LinkLocals();
         recomputeOspf(true);
+        recomputeVrrp(true);
       }
 
       emit({
@@ -8516,6 +8947,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         getIpv6Neighbors: (id) => sim.getIpv6Neighbors(id),
         triggerSlaac: (id, ifId) => sim.triggerSlaac(id, ifId),
         testTcp: (id, target, port) => sim.testTcp(id, target, port),
+        commitChange: (id, reason, l2) => {
+          if (l2) recomputeL2Topology(true);
+          else {
+            recomputeOspf(true);
+            recomputeVrrp(true);
+          }
+          const d = getDeviceRef(id);
+          emit({ kind: 'state:change', reason: `${d?.name ?? id}: ${reason}` });
+        },
+        getVrrpStatus: (id) => getVrrpStatus(id),
+        getLldpNeighbors: (id) => getLldpNeighbors(id),
+        getPortSecurityDynamic: (id, ifId) => Array.from(portSecurityDynamic.get(`${id}|${ifId}`) ?? []),
       };
       return execCliForDevice(cliCtx, dev, command, effectiveDialect, session);
     },

@@ -64,7 +64,9 @@ function quickChipsFor(device, dialect, suggestedIp, suggestedHost) {
       { label: 'show stp', cmd: 'show stp', run: true },
       { label: 'show lag', cmd: 'show lag', run: true },
       { label: 'show mac-table', cmd: 'show mac-table', run: true },
-      { label: 'show interfaces', cmd: 'show interfaces', run: true },
+      { label: 'show interfaces brief', cmd: 'show interfaces brief', run: true },
+      { label: 'show lldp neighbors', cmd: 'show lldp neighbors', run: true },
+      { label: 'show config', cmd: 'show config', run: true },
       ...(isL3
         ? [
             { label: 'show ip route', cmd: 'show ip route', run: true },
@@ -102,6 +104,9 @@ function quickChipsFor(device, dialect, suggestedIp, suggestedHost) {
     { label: 'show dhcp leases', cmd: 'show dhcp leases', run: true },
     { label: 'show ipv6 route', cmd: 'show ipv6 route', run: true },
     { label: 'show arp', cmd: 'show arp', run: true },
+    { label: 'show vrrp', cmd: 'show vrrp', run: true },
+    { label: 'show lldp neighbors', cmd: 'show lldp neighbors', run: true },
+    { label: 'show config', cmd: 'show config', run: true },
     ...(suggestedIp
       ? [
           { label: `ping ${target}`, cmd: `ping ${target}`, run: true },

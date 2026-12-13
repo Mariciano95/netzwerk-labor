@@ -632,7 +632,7 @@ const snooping = {
         'Für den Angreifer heißt das: Seine MAC gehört laut Tabelle zu 10.0.0.52, nicht zu 10.0.0.1. Die Lüge fällt sofort auf. Uplinks werden auch hier mit <code>arp-inspection trust</code> ausgenommen, weil dort fremde, legitime Absender vorbeikommen.'],
       tip: 'DAI <b>braucht</b> DHCP Snooping. Ohne gefüllte Binding-Tabelle gibt es nichts zu vergleichen, und der Verkehr bricht ab.' },
     { title: 'Reihenfolge und Fallen', tag: 'MERKE', hi: ['sw1', 'r1'], ports: { sw1: [G, R, G, G] },
-      term: { title: 'SW1 · Konsole', lines: ['SW1# set arp-inspection static 10.0.0.200', '       mac 00:cc:cc:cc:cc:cc vlan 10', 'SW1# set interface port4 arp-inspection rate-limit 15', 'SW1# show arp-inspection interfaces'] },
+      term: { title: 'SW1 · Konsole', lines: ['SW1# set arp-inspection static 10.0.0.200 mac 00:cc:cc:cc:cc:cc vlan 10', 'Statischer Eintrag: 10.0.0.200 gehört zu 00:cc:cc:cc:cc:cc (VLAN 10).', 'SW1# set interface port4 arp-inspection rate-limit 15', 'SW1# show arp-inspection interfaces'] },
       notes: [{ at: 'r1', text: 'fest adressiert · braucht statischen Eintrag', cls: 'mute', t: 0.8 }],
       m: { PORT: 'alle', ROLLE: 'ab Werk untrusted', 'PRÜFUNG': 'Snooping → DAI', ERGEBNIS: 'geschützt' },
       text: ['<b>Reihenfolge:</b> DHCP Snooping global einschalten, dann pro VLAN, dann Uplinks auf <code>trust</code>, optional ein Rate Limit. Erst danach ARP Inspection pro VLAN und wieder die Uplinks auf <code>trust</code>.',

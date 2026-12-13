@@ -362,6 +362,8 @@ export interface InterfaceSpec {
   // M4 physical port media & speed
   media?: PortMedia;
   speedMbps?: number;
+  // Neutral-CLI extensions (description, port security, LLDP, relay, …)
+  ext?: InterfaceExtConfig;
 }
 
 export interface RouteSpec {
@@ -397,6 +399,8 @@ export interface DeviceSpec {
   powered?: boolean;
   powerWatts?: number;
   redundantPsu?: boolean;
+  // Neutral-CLI extensions (saved config, management, VRRP, …)
+  ext?: DeviceExtConfig;
 }
 
 export interface LinkEndpoint {
@@ -870,4 +874,99 @@ export interface Simulation {
   getCliPrompt(deviceId: string, dialect?: CliDialectId): string;
   getCliCompletions(deviceId: string, partial: string, dialect?: CliDialectId): string[];
   getDialects(): DialectInfo[];
+}
+
+/* ---------------- Neutral-CLI extensions ---------------- */
+
+export type PortSecurityViolation = 'shutdown' | 'restrict' | 'protect';
+
+export interface PortSecurityConfig {
+  enabled: boolean;
+  max: number;
+  sticky: boolean;
+  violation: PortSecurityViolation;
+  /** Secure MAC addresses (sticky ones survive a reload). */
+  macs: string[];
+  violations?: number;
+}
+
+export interface InterfaceExtConfig {
+  description?: string;
+  /** Configured speed: 'auto' or a fixed value in Mbit/s. */
+  speed?: 'auto' | number;
+  duplex?: 'auto' | 'full' | 'half';
+  stpEdge?: boolean;
+  bpduGuard?: boolean;
+  /** Port locked by a protection feature until "set interface … up". */
+  blocked?: 'bpdu-guard' | 'port-security';
+  portSecurity?: PortSecurityConfig;
+  lldpTx?: boolean;
+  lldpRx?: boolean;
+  dhcpRelay?: string;
+  ospfPassive?: boolean;
+  dhcpSnoopingTrust?: boolean;
+  dhcpSnoopingRate?: number;
+  arpInspectionTrust?: boolean;
+  arpInspectionRate?: number;
+}
+
+export interface VrrpGroupConfig {
+  group: number;
+  iface: string;
+  vip: string;
+  priority: number;
+  preempt: boolean;
+}
+
+export interface VrrpGroupStatus extends VrrpGroupConfig {
+  state: 'master' | 'backup' | 'init';
+  masterDeviceId?: string;
+  masterName?: string;
+  masterIp?: string;
+  virtualMac: string;
+}
+
+export interface LldpNeighbor {
+  localIface: string;
+  neighborName: string;
+  neighborPort: string;
+  capabilities: string;
+  ttlSec: number;
+  managementIp?: string;
+}
+
+export interface DeviceExtConfig {
+  savedConfig?: string[];
+  domain?: string;
+  users?: Array<{ name: string; hash: string }>;
+  sshKeyBits?: number;
+  sshVersion?: number;
+  management?: {
+    telnet: boolean;
+    ssh: boolean;
+    https?: boolean;
+    loginLocal: boolean;
+    idleTimeoutMin?: number;
+    allow?: string[];
+  };
+  syslog?: {
+    servers: Array<{ ip: string; level: number }>;
+    bufferSize?: number;
+    bufferLevel?: number;
+    consoleLevel?: number;
+    timestamp?: string;
+  };
+  ntpServers?: string[];
+  lldpEnabled?: boolean;
+  lagHash?: string;
+  ospfRefBwMbps?: number;
+  timezone?: string;
+  vrrp?: VrrpGroupConfig[];
+  ipv6Forwarding?: boolean;
+  natStatic?: Array<{ inside: string; outside: string }>;
+  /** Source networks for PAT (masquerade); empty = every inside host. */
+  natSources?: string[];
+  dhcpExcluded?: string[];
+  dhcpSnooping?: { enabled: boolean; vlans: number[] };
+  arpInspection?: { vlans: number[]; static: Array<{ ip: string; mac: string; vlan?: number }> };
 }

@@ -292,6 +292,10 @@ function encodeDhcpPayload(dhcp) {
     if (!isRequest && dhcp.serverIp && isValidIpv4(dhcp.serverIp)) {
         buf.set(parseIpv4Bytes(dhcp.serverIp), 20); // siaddr
     }
+    if (dhcp.giaddr && isValidIpv4(dhcp.giaddr)) {
+        buf[3] = 1; // HOPS: one relay agent
+        buf.set(parseIpv4Bytes(dhcp.giaddr), 24); // giaddr
+    }
     buf.set(parseMacBytes(dhcp.clientMac), 28); // chaddr
     // Magic cookie 99.130.83.99 (0x63825363)
     buf[236] = 0x63;

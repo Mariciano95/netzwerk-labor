@@ -121,7 +121,7 @@ export const SIM_PRESETS = [
   {
     id: 'stp-lag',
     title: 'STP-Dreieck & Link Aggregation',
-    subtitle: 'SW1 (Root) · Po1 LACP · BLK-Port',
+    subtitle: 'SW1 (Root) · lag1 LACP · BLK-Port',
   },
   {
     id: 'roas-intervlan',

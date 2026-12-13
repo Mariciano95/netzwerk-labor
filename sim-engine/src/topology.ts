@@ -511,6 +511,7 @@ export function cloneTopology(topo: TopologyJSON): TopologyJSON {
         ...(iface.aclOut !== undefined ? { aclOut: iface.aclOut } : {}),
         ...(iface.media !== undefined ? { media: iface.media } : {}),
         ...(iface.speedMbps !== undefined ? { speedMbps: iface.speedMbps } : {}),
+        ...(iface.ext !== undefined ? { ext: JSON.parse(JSON.stringify(iface.ext)) } : {}),
       })),
       routes: (d.routes ?? []).map((r) => ({
         dst: r.dst,
@@ -569,6 +570,7 @@ export function cloneTopology(topo: TopologyJSON): TopologyJSON {
       ...(d.powered !== undefined ? { powered: d.powered } : {}),
       ...(d.powerWatts !== undefined ? { powerWatts: d.powerWatts } : {}),
       ...(d.redundantPsu !== undefined ? { redundantPsu: d.redundantPsu } : {}),
+      ...(d.ext !== undefined ? { ext: JSON.parse(JSON.stringify(d.ext)) } : {}),
     })),
     links: topo.links.map((l) => ({
       id: l.id,
@@ -889,6 +891,7 @@ export function validateTopologyJSON(raw: unknown): ValidationResult<TopologyJSO
         ...(iface.aclOut !== undefined ? { aclOut: iface.aclOut.trim() } : {}),
         ...(iface.media !== undefined ? { media: iface.media as PortMedia } : {}),
         ...(iface.speedMbps !== undefined ? { speedMbps: iface.speedMbps } : {}),
+        ...(isRecord(iface.ext) ? { ext: JSON.parse(JSON.stringify(iface.ext)) } : {}),
       });
     }
 
@@ -1317,6 +1320,7 @@ export function validateTopologyJSON(raw: unknown): ValidationResult<TopologyJSO
       ...(d.powered !== undefined ? { powered: d.powered } : {}),
       ...(d.powerWatts !== undefined ? { powerWatts: d.powerWatts } : {}),
       ...(d.redundantPsu !== undefined ? { redundantPsu: d.redundantPsu } : {}),
+      ...(isRecord(d.ext) ? { ext: JSON.parse(JSON.stringify(d.ext)) } : {}),
     });
   }
 
@@ -2244,8 +2248,8 @@ export const STARTER_TOPOLOGIES: StarterTopology[] = [
   {
     id: 'stp-lag',
     title: 'STP-Dreieck & Link Aggregation',
-    subtitle: 'SW1 (Root) · Po1 LACP · BLK-Port',
-    desc: 'Redundantes Switch-Dreieck mit SW1 als Root Bridge (Priorität 4096), 2-Link-LACP-Bündel Po1 zwischen SW1–SW2 und sichtbarem BLK-Port zwischen SW2–SW3 für sofortige Failover-Tests.',
+    subtitle: 'SW1 (Root) · lag1 LACP · BLK-Port',
+    desc: 'Redundantes Switch-Dreieck mit SW1 als Root Bridge (Priorität 4096), 2-Link-LACP-Bündel lag1 zwischen SW1–SW2 und sichtbarem BLK-Port zwischen SW2–SW3 für sofortige Failover-Tests.',
     topology: buildStpLagTopology(),
   },
   {

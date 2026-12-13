@@ -210,7 +210,7 @@ function buildPortTooltip(dev, iface, linkInfo, runtimeState, ppEntry) {
   }
   const lag = findLagForPort(runtimeState, dev.id, iface.id);
   if (lag) {
-    parts.push(`${lag.name || `Po${lag.group}`} (${lag.status})`);
+    parts.push(`${lag.name || `lag${lag.group}`} (${lag.status})`);
   }
   if (ppEntry) {
     parts.push(`${ppEntry.ppLabel} ↔ Wanddose ${ppEntry.wallLabel}`);

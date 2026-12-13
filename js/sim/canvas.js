@@ -529,7 +529,7 @@ export function createCanvas(container, callbacks = {}) {
     <span class="sim-leg-item"><b class="sim-leg-pill stp-dp">DP</b> Desig.</span>
     <span class="sim-leg-item"><b class="sim-leg-pill stp-blk">BLK</b> Block.</span>
     <span class="sim-leg-item"><b class="sim-leg-pill leg-trunk">802.1Q</b> Trunk</span>
-    <span class="sim-leg-item"><b class="sim-leg-pill leg-lag">Po#</b> LAG</span>
+    <span class="sim-leg-item"><b class="sim-leg-pill leg-lag">lag#</b> LAG</span>
   `;
   container.appendChild(legendEl);
 
@@ -1056,8 +1056,8 @@ export function createCanvas(container, callbacks = {}) {
         : statuses.includes('up')
           ? 'up'
           : 'down';
-      const rawLabel = lagA?.name || lagB?.name || `Po${grpNum}`;
-      const label = String(rawLabel).replace(/^po(\d+)$/i, 'Po$1');
+      const rawLabel = lagA?.name || lagB?.name || `lag${grpNum}`;
+      const label = String(rawLabel).replace(/^(?:po|lag)(\d+)$/i, 'lag$1');
 
       if (!lagBundles.has(bKey)) {
         lagBundles.set(bKey, {
