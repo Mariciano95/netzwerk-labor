@@ -494,8 +494,8 @@ $('#pauseBtn').onclick = () => { stage?.togglePause(); setPauseIcon(); };
 /* Geräte-Inspektor: Klick auf ein Gerät oder sein Namensschild zeigt, was es weiß und tut */
 const KIND_INFO = {
   pc: ['Endgerät', 'Schicht 3–7', 'Sendet und empfängt eigene Daten. Kennt seine IP-Adresse, die Maske, das Gateway und einen ARP-Cache.', [['ARP-Cache', 'arp -a · ip neigh'], ['IP-Konfiguration', 'ipconfig · ip addr']]],
-  switch: ['Switch', 'Schicht 2', 'Leitet Frames anhand der MAC-Adresstabelle an den richtigen Port. Unbekannte Ziele und Broadcasts flutet er.', [['MAC-Adresstabelle', 'show mac address-table'], ['VLANs', 'show vlan']]],
-  router: ['Router', 'Schicht 3', 'Verbindet Netze. Wählt für jedes Paket anhand der Routing-Tabelle den nächsten Hop und baut einen neuen Ethernet-Header.', [['Routing-Tabelle', 'show ip route'], ['ARP-Tabelle', 'show ip arp']]],
+  switch: ['Switch', 'Schicht 2', 'Leitet Frames anhand der MAC-Adresstabelle an den richtigen Port. Unbekannte Ziele und Broadcasts flutet er.', [['MAC-Adresstabelle', 'show mac-table'], ['VLANs', 'show vlans']]],
+  router: ['Router', 'Schicht 3', 'Verbindet Netze. Wählt für jedes Paket anhand der Routing-Tabelle den nächsten Hop und baut einen neuen Ethernet-Header.', [['Routing-Tabelle', 'show ip route'], ['ARP-Tabelle', 'show arp']]],
   server: ['Server', 'Schicht 3–7', 'Bietet Dienste an, zum Beispiel Web, DNS oder DHCP, und lauscht dafür auf festen Ports.', [['Offene Ports', 'ss -tlnp · netstat -an'], ['ARP-Cache', 'ip neigh']]],
   ap: ['Access Point', 'Schicht 2', 'Verbindet WLAN-Clients mit dem kabelgebundenen Netz und setzt 802.11-Frames in Ethernet-Frames um.', [['Verbundene Clients', 'Client-Liste im Controller']]],
   cloud: ['Fremdes Netz', '–', 'Steht für Netze, die du nicht verwaltest, zum Beispiel das Internet oder ein Provider-Netz.', []],
@@ -1694,29 +1694,30 @@ function renderSpick() {
         <table class="t"><tr><th>Präfix</th><th>Maske</th><th>Block</th><th>Subnetze aus /24</th><th>Hosts</th></tr>${rows}</table>
         <p style="font-size:12px;margin:8px 0 0">Blockgröße = 256 − Maske · nutzbare Hosts (normale Subnetze) = 2^h − 2 · Netz = größtes Vielfaches ≤ Host</p></div>
       <div class="card box"><h3><span class="n">5</span>ARP & PAKETREISE</h3>
-        <table class="t"><tr><td>ARP Request</td><td>Broadcast ffff.ffff.ffff</td></tr><tr><td>ARP Reply</td><td>Unicast</td></tr>
+        <table class="t"><tr><td>ARP Request</td><td>Broadcast ff:ff:ff:ff:ff:ff</td></tr><tr><td>ARP Reply</td><td>Unicast</td></tr>
         <tr><td>fremdes Netz</td><td>an Standard-Gateway</td></tr><tr><td>MAC</td><td>wechselt pro Hop</td></tr><tr><td>IP</td><td>bleibt Ende-zu-Ende</td></tr><tr><td>TTL</td><td>−1 pro Router</td></tr></table></div>
     </div>
     <div class="card box" style="margin-top:14px"><h3><span class="n">6</span>CLI-BEFEHLE</h3>
-      <div class="grid2"><pre>show mac address-table
-show interfaces trunk
-show spanning-tree
-show ip ospf neighbor
-show ip nat translations
+      <div class="grid2"><pre>show interfaces
+show mac-table
+show vlans
+show stp
+show lag
+show ospf neighbors
+show nat translations
 show access-lists
-show port-security interface fa0/1
 show arp
 show ip route
-show vlan brief
-show running-config</pre><pre>vlan 10
- name VERKAUF
-interface fa0/1
- switchport mode access
- switchport access vlan 10</pre></div></div>
+show config</pre><pre>set vlan 10 name VERKAUF
+set interface port1 mode access
+set interface port1 vlan 10
+set interface eth1 mode trunk
+set route default via 10.0.0.1
+save config</pre></div></div>
     <div class="grid3" style="margin-top:14px">
       <div class="card box"><h3><span class="n">7</span>PORTS</h3><table class="t"><tr><th>TCP</th></tr><tr><td>FTP 20/21 · SSH 22 · Telnet 23</td></tr><tr><td>SMTP 25 · HTTP 80 · HTTPS 443</td></tr><tr><th>UDP</th></tr><tr><td>DHCP 67/68 · TFTP 69 · SNMP 161</td></tr><tr><td>Syslog 514 · DNS 53 (auch TCP)</td></tr></table></div>
       <div class="card box"><h3><span class="n">8</span>ROUTING & STP</h3><table class="t"><tr><td>AD</td><td>connected 0 · static 1 · OSPF 110</td></tr><tr><td>Wahl</td><td>längstes Präfix zuerst</td></tr><tr><td>Root Bridge</td><td>niedrigste Bridge-ID</td></tr><tr><td>STP-Kosten</td><td>100M 19 · 1G 4 · 10G 2</td></tr><tr><td>OSPF Hello</td><td>224.0.0.5 · 10 s / 40 s</td></tr></table></div>
-      <div class="card box"><h3><span class="n">9</span>DIENSTE & SICHERHEIT</h3><table class="t"><tr><td>DHCP</td><td>Discover · Offer · Request · Ack</td></tr><tr><td>NAT/PAT</td><td>inside local → inside global</td></tr><tr><td>ACL std</td><td>nur Quelle · nah am Ziel</td></tr><tr><td>ACL ext</td><td>Quelle/Ziel/Port · nah an Quelle</td></tr><tr><td>Port Security</td><td>max 1 · shutdown → err-disabled</td></tr></table></div>
+      <div class="card box"><h3><span class="n">9</span>DIENSTE & SICHERHEIT</h3><table class="t"><tr><td>DHCP</td><td>Discover · Offer · Request · Ack</td></tr><tr><td>NAT/PAT</td><td>inside local → inside global</td></tr><tr><td>ACL std</td><td>nur Quelle · nah am Ziel</td></tr><tr><td>ACL ext</td><td>Quelle/Ziel/Port · nah an Quelle</td></tr><tr><td>Port Security</td><td>max 1 · Verstoß → Port gesperrt</td></tr></table></div>
     </div>
   </div>`;
 }

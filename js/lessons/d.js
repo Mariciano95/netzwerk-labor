@@ -14,14 +14,14 @@ const wlNet = {
   type: 'net', view: { w: 22, h: 12.5, target: [0, 1.0, 0.4] },
   devices: [
     { id: 'lap', kind: 'pc', pos: [-7.6, 1.4], label: 'Laptop', sub: 'WLAN-Client' },
-    { id: 'ap1', kind: 'ap', pos: [-2.8, -0.6], label: 'AP1', sub: 'BSSID 00a1.1111.1111' },
-    { id: 'ap2', kind: 'ap', pos: [-2.8, 5.2], label: 'AP2', sub: 'BSSID 00a2.2222.2222' },
+    { id: 'ap1', kind: 'ap', pos: [-2.8, -0.6], label: 'AP1', sub: 'BSSID 00:a1:11:11:11:11' },
+    { id: 'ap2', kind: 'ap', pos: [-2.8, 5.2], label: 'AP2', sub: 'BSSID 00:a2:22:22:22:22' },
     { id: 'sw', kind: 'switch', pos: [2.6, 2.2], label: 'SW1', ports: 4 },
     { id: 'wlc', kind: 'server', pos: [8.0, -0.8], label: 'WLC', sub: '10.0.0.10' },
     { id: 'ra', kind: 'server', pos: [8.0, 5.6], label: 'RADIUS-Server', sub: '10.0.0.20' },
   ],
-  links: [['lap', 'ap1', { lb: 'Funk · 2,4 / 5 GHz' }], ['ap1', 'sw', { pb: 'Gi0/1' }], ['ap2', 'sw', { pb: 'Gi0/2' }],
-    ['sw', 'wlc', { pb: 'Gi0/3' }], ['sw', 'ra', { pb: 'Gi0/4' }]],
+  links: [['lap', 'ap1', { lb: 'Funk · 2,4 / 5 GHz' }], ['ap1', 'sw', { pb: 'eth1' }], ['ap2', 'sw', { pb: 'eth2' }],
+    ['sw', 'wlc', { pb: 'eth3' }], ['sw', 'ra', { pb: 'eth4' }]],
 };
 const WLSTD = (hi = []) => ({ ap1: { title: '802.11 · Generationen', cols: ['Norm', 'Band', 'Name'], rows: [
   ['802.11b', '2,4 GHz', '–'], ['802.11a', '5 GHz', '–'], ['802.11g', '2,4 GHz', '–'],
@@ -112,6 +112,7 @@ const wlan = {
       why: 'Ein Lightweight AP holt seine Konfiguration per CAPWAP vom Controller; ein autonomer AP trägt sie selbst.' },
   ],
   sources: [
+    ['UC Berkeley CS168 · Drahtlose Verbindungen (frei online)', 'https://textbook.cs168.io/wireless/wireless-links.html'],
     ['Jeremy\'s IT Lab · Day 55–58 Wireless Fundamentals & Security', JIT],
     ['IEEE 802.11 · WLAN-Standard (Übersicht)', 'https://standards.ieee.org/ieee/802.11/7028/'],
     ['RFC 5415 · CAPWAP Protocol Specification', 'https://www.rfc-editor.org/rfc/rfc5415'],
@@ -283,7 +284,7 @@ const automation = {
         `Je mehr Geräte und je mehr Hände, desto größer diese <b>Konfigurationsabweichung</b> ${en('configuration drift')}. Die Lösung ist nicht mehr Disziplin, sondern <b>Automation</b>: Die gewünschte Konfiguration steht als Datei fest, und eine Maschine setzt sie überall durch.`],
       tip: 'Automation bringt noch mehr: Jede Änderung ist in der Versionsverwaltung dokumentiert und lässt sich zurückdrehen.' },
     { title: 'JSON: das Format der APIs', tag: 'TECHNIK', hi: ['ctl'],
-      term: { title: 'Antwort der API · JSON', lines: ['{', '  "hostname": "R1",', '  "uptime": 48210,', '  "managed": true,', '  "location": null,', '  "interfaces": [', '    { "name": "Gi0/0", "ip": "10.0.12.1", "up": true },', '    { "name": "Gi0/1", "ip": "10.0.13.1", "up": false }', '  ]', '}'] },
+      term: { title: 'Antwort der API · JSON', lines: ['{', '  "hostname": "R1",', '  "uptime": 48210,', '  "managed": true,', '  "location": null,', '  "interfaces": [', '    { "name": "eth0", "ip": "10.0.12.1", "up": true },', '    { "name": "eth1", "ip": "10.0.13.1", "up": false }', '  ]', '}'] },
       tables: { ctl: { title: 'JSON · Datentypen', cols: ['Typ', 'Schreibweise'], rows: [
         ['string', '"R1" (immer in Anführungszeichen)'], ['number', '48210 (ohne Anführungszeichen)'],
         ['boolean', 'true oder false'], ['null', 'null (kein Wert)'],
@@ -294,7 +295,7 @@ const automation = {
         'Regeln, die in Prüfungen zählen: <b>Schlüssel immer</b> in doppelten Anführungszeichen, Doppelpunkt zwischen Schlüssel und Wert, Komma zwischen den Paaren, aber <b>kein</b> Komma nach dem letzten. Geschweifte Klammern sind ein Objekt, eckige eine Liste.'],
       tip: 'Zum Lesen hilft die Frage: Sehe ich <code>{</code>, erwarte ich Schlüssel-Wert-Paare. Sehe ich <code>[</code>, erwarte ich mehrere gleichartige Einträge.' },
     { title: 'XML und YAML', tag: 'TECHNIK', hi: ['ctl'],
-      term: { title: 'Dieselben Daten · XML und YAML', lines: ['<!-- XML: alles in Tag-Paaren -->', '<device>', '  <hostname>R1</hostname>', '  <managed>true</managed>', '</device>', '', '# YAML: Einrückung statt Klammern', 'device:', '  hostname: R1', '  managed: true', '  interfaces:', '    - name: Gi0/0', '    - name: Gi0/1'] },
+      term: { title: 'Dieselben Daten · XML und YAML', lines: ['<!-- XML: alles in Tag-Paaren -->', '<device>', '  <hostname>R1</hostname>', '  <managed>true</managed>', '</device>', '', '# YAML: Einrückung statt Klammern', 'device:', '  hostname: R1', '  managed: true', '  interfaces:', '    - name: eth0', '    - name: eth1'] },
       m: { FORMAT: 'XML · YAML', VERB: '–', CODE: '–', ZUSTAND: 'gleiche Daten' },
       text: ['<b>XML</b> schreibt jedes Feld in ein <b>Tag-Paar</b>: <code>&lt;hostname&gt;R1&lt;/hostname&gt;</code>. Jedes geöffnete Tag muss geschlossen werden, alles steckt in einem einzigen Wurzel-Tag. Das ist eindeutig, aber viel Text.',
         '<b>YAML</b> verzichtet auf Klammern und Tags und drückt die Struktur durch <b>Einrückung mit Leerzeichen</b> aus; ein Listeneintrag beginnt mit <code>- </code>. Es ist das Format für Konfigurationsdateien, die Menschen schreiben.'],
@@ -462,6 +463,7 @@ const sdn = {
       why: 'Terraform beschreibt den Zielzustand in HCL; YAML ist die Sprache der Ansible-Playbooks.' },
   ],
   sources: [
+    ['UC Berkeley CS168 · Software-Defined Networking (frei online)', 'https://textbook.cs168.io/datacenter/sdn.html'],
     ['Jeremy\'s IT Lab · Day 62–63 SDN & Configuration Management', JIT],
     ['RFC 6241 · Network Configuration Protocol (NETCONF)', 'https://www.rfc-editor.org/rfc/rfc6241'],
     ['RFC 8040 · RESTCONF Protocol', 'https://www.rfc-editor.org/rfc/rfc8040'],
@@ -514,7 +516,7 @@ const aiOps = {
         'Ein Mensch schaut erst hin, wenn jemand anruft. Darum werden diese Daten gesammelt und von Programmen ausgewertet, die auffällige Muster finden sollen.'],
       tip: 'Das Problem ist nicht neu: Genau dafür gibt es seit langem SNMP, Syslog und Monitoring. Neu ist, wie die Auswertung geschieht.' },
     { title: 'Telemetrie und Baseline', tag: 'TECHNIK', hi: ['an'], flows: aiStreams(0),
-      tables: { an: { title: 'Baseline · Werktag, SW1 Gi0/1', cols: ['Uhrzeit', 'üblich', 'heute'], rows: [
+      tables: { an: { title: 'Baseline · Werktag, SW1 eth1', cols: ['Uhrzeit', 'üblich', 'heute'], rows: [
         { c: ['08:00', '120 Mbit/s', '118 Mbit/s'], at: 0.4 },
         { c: ['12:00', '240 Mbit/s', '233 Mbit/s'], at: 1.0 },
         { c: ['22:00', '15 Mbit/s', '14 Mbit/s'], at: 1.6 },
@@ -524,9 +526,9 @@ const aiOps = {
         'Eine Baseline ist nie eine einzelne Zahl, sondern hängt von der Zeit ab: Montag 8 Uhr sieht anders aus als Sonntag 3 Uhr. Ohne diesen Vergleichsmaßstab kann niemand sagen, ob ein Wert auffällig ist.'],
       tip: 'Ein Schwellwert wie „Alarm ab 80 % CPU“ kennt diesen Zusammenhang nicht. Genau da sind lernende Verfahren besser.' },
     { title: 'Anomalie statt Schwellwert', tag: 'TECHNIK', hi: ['s1', 'an'], tables: AIT([0]), links: { 's1-an': 'hot' },
-      flows: [{ path: ['s1', 'an'], kind: 'data', label: 'Gi0/1: 40 Mbit/s um 12:00', hop: 1.2 }],
-      notes: [{ at: 'an', text: 'weicht stark von der Baseline ab', cls: 'bad', t: 1.6 }, { at: 'adm', text: 'Hinweis: SW1 Gi0/1 prüfen', cls: 'ok', t: 2.6 }],
-      m: { QUELLE: 'SW1 Gi0/1', MODELL: 'prädiktiv', BEFUND: 'Anomalie', 'ENTSCHEIDUNG': 'Mensch prüft' },
+      flows: [{ path: ['s1', 'an'], kind: 'data', label: 'eth1: 40 Mbit/s um 12:00', hop: 1.2 }],
+      notes: [{ at: 'an', text: 'weicht stark von der Baseline ab', cls: 'bad', t: 1.6 }, { at: 'adm', text: 'Hinweis: SW1 eth1 prüfen', cls: 'ok', t: 2.6 }],
+      m: { QUELLE: 'SW1 eth1', MODELL: 'prädiktiv', BEFUND: 'Anomalie', 'ENTSCHEIDUNG': 'Mensch prüft' },
       text: ['Ein <b>prädiktives</b> Modell lernt aus vielen alten Messwerten, welche Werte zusammen normal sind, und meldet Abweichungen. Das nennt man <b>Anomalieerkennung</b>.',
         `Dabei gibt es zwei Lernarten: <b>überwachtes Lernen</b> ${en('supervised learning')} braucht Beispiele mit Antwort („das war ein Ausfall“), <b>unüberwachtes Lernen</b> ${en('unsupervised learning')} findet Gruppen und Ausreißer ohne solche Beschriftungen. Für Telemetrie wird meist unüberwacht gearbeitet, weil Beschriftungen fehlen.`],
       tip: 'Jede Anomalie ist zunächst nur „ungewöhnlich“, nicht „kaputt“. Ein Modell, das zu viel meldet, wird genauso ignoriert wie ein falsch gesetzter Schwellwert.' },

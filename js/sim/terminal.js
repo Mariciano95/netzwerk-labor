@@ -68,7 +68,7 @@ function quickChipsFor(device, dialect, suggestedIp, suggestedHost) {
       ...(isL3
         ? [
             { label: 'show ip route', cmd: 'show ip route', run: true },
-            { label: 'show ip ospf neighbor', cmd: 'show ip ospf neighbor', run: true },
+            { label: 'show ospf neighbors', cmd: 'show ospf neighbors', run: true },
             { label: 'show nat translations', cmd: 'show nat translations', run: true },
             { label: 'show access-lists', cmd: 'show access-lists', run: true },
             { label: 'show dhcp leases', cmd: 'show dhcp leases', run: true },
@@ -96,7 +96,7 @@ function quickChipsFor(device, dialect, suggestedIp, suggestedHost) {
   return [
     { label: 'show interfaces', cmd: 'show interfaces', run: true },
     { label: 'show ip route', cmd: 'show ip route', run: true },
-    { label: 'show ip ospf neighbor', cmd: 'show ip ospf neighbor', run: true },
+    { label: 'show ospf neighbors', cmd: 'show ospf neighbors', run: true },
     { label: 'show nat translations', cmd: 'show nat translations', run: true },
     { label: 'show access-lists', cmd: 'show access-lists', run: true },
     { label: 'show dhcp leases', cmd: 'show dhcp leases', run: true },

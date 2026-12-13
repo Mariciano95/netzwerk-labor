@@ -557,7 +557,7 @@ function formatStpTable(ctx: CliContext, device: DeviceSpec): string[] {
 function formatLagTable(ctx: CliContext, device: DeviceSpec): string[] {
   const groups = ctx.getLagGroups(device.id);
   if (groups.length === 0) {
-    return ['Keine Link-Aggregation-Gruppen (LAG / Port-Channel) konfiguriert.'];
+    return ['Keine Link-Aggregation-Gruppen (LAG) konfiguriert.'];
   }
   const lines: string[] = [
     'Kanal  Modus    Status    Bandbreite  Mitglieder (aktiv)         Gegenstelle',
@@ -1475,7 +1475,7 @@ const standardDialect: CliDialect = {
           '  set interface <if> mode access|trunk          Switchport-Modus festlegen',
           '  set interface <if> vlan <id>                  Access-VLAN zuweisen',
           '  set interface <if> trunk native|allowed ...   Trunk-VLANs konfigurieren',
-          '  set interface <if> lag <grp> mode <m>         Port-Channel (active|passive|on)',
+          '  set interface <if> lag <grp> mode <m>         Link-Aggregation (active|passive|on)',
           '  delete interface <subif|svi> | <if> lag       Logisches Interface oder LAG entfernen',
           '  show stp | set stp enable|disable|priority    Spanning Tree konfigurieren',
           '  show lag                                      Link-Aggregation-Status anzeigen',
@@ -1901,7 +1901,7 @@ const standardDialect: CliDialect = {
             ok: res.ok,
             lines: [
               res.ok
-                ? `${iface.name}: Port-Channel po${grp} (Modus ${modeVal}) zugewiesen.`
+                ? `${iface.name}: LAG lag${grp} (Modus ${modeVal}) zugewiesen.`
                 : res.error ?? 'Fehler.',
             ],
             prompt,
@@ -3531,7 +3531,7 @@ const classicCliDialect: CliDialect = {
         ok: res.ok,
         lines: [
           res.ok
-            ? `${activeIf.name}: Port-Channel po${grp} (Modus ${modeVal}) zugewiesen.`
+            ? `${activeIf.name}: LAG lag${grp} (Modus ${modeVal}) zugewiesen.`
             : `% ${res.error ?? 'Fehler.'}`,
         ],
         prompt: makePrompt(),

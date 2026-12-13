@@ -207,29 +207,13 @@ function routerLsa() {
   return bytes;
 }
 const lsa = routerLsa(), lsaHeader = lsa.slice(0, 20);
-function cdpLayers() {
-  const tlv = (type, bytes) => [...u16(type), ...u16(4 + bytes.length), ...bytes];
-  const rows = [['Device ID', 'R1', 1], ['Software', 'Labor-OS 1.0', 5], ['Platform', 'Labor-Router', 6], ['Port ID', 'GigabitEthernet0/0/0', 3]];
-  const fields = rows.map(([name, value]) => [name, value]);
-  const records = rows.map(([, text, type], i) => [i, tlv(type, ascii(text))]);
-  fields.push(['Adresse', '192.168.1.1', 'Management-IP.'], ['Capabilities', 'Router'], ['Holdtime', '180 s', 'Gültigkeitsdauer des Eintrags.']);
-  records.push([4, tlv(2, [...u32(1), 1, 1, 0xcc, 0, 4, ...ip4('192.168.1.1')])], [5, tlv(4, u32(1))]);
-  const covered = [2, 180, 0, 0, ...records.flatMap(([, bytes]) => bytes)];
-  // CDP zählt ein einzelnes Schlussbyte im niederwertigen Teil des letzten Wortes.
-  if (covered.length % 2) covered.splice(-1, 0, 0);
-  const sum = checksum(covered);
-  const body = wire('CDP', 'l2', 'v2', fields, [['Version', [2]], [6, [180]], ['CDP-Prüfsumme', u16(sum)], ...records]);
-  const snap = wire('LLC/SNAP', 'l2', 'CDP', [['SNAP', 'aa aa 03 00 00 0c 20 00', 'OUI und Protokollkennung.']], [[0, [170, 170, 3, 0, 0, 12, 32, 0]]]);
-  return [ethernetLength(MAC.r, '01:00:0c:cc:cc:cc', snap.b + body.b), snap, body];
-}
-
-function lldp() {
+function lldp(src = MAC.sw, port = 'eth1', name = 'SW1', capName = 'Bridge', cap = 4) {
   const tlv = (type, value) => [...u16(type << 9 | value.length), ...value];
   return wire('LLDP', 'l2', 'TLVs', [
-    ['Chassis ID', MAC.sw, 'Subtype 4: MAC-Adresse.'], ['Port ID', 'Gi0/1', 'Subtype 5: Interface-Name.'],
-    ['TTL', '120 s', 'Gültigkeit des Nachbareintrags.'], ['System Name', 'SW1', 'Hostname.'], ['Capabilities', 'Bridge', 'Unterstützt und aktiviert.'],
-  ], [[0, tlv(1, [4, ...mac(MAC.sw)])], [1, tlv(2, [5, ...ascii('Gi0/1')])], [2, tlv(3, u16(120))],
-    [3, tlv(5, ascii('SW1'))], [4, tlv(7, [0, 4, 0, 4])], ['Ende', tlv(0, [])]]);
+    ['Chassis ID', src, 'Subtype 4: MAC-Adresse.'], ['Port ID', port, 'Subtype 5: Interface-Name.'],
+    ['TTL', '120 s', 'Gültigkeit des Nachbareintrags.'], ['System Name', name, 'Hostname.'], ['Capabilities', capName, 'Unterstützt und aktiviert.'],
+  ], [[0, tlv(1, [4, ...mac(src)])], [1, tlv(2, [5, ...ascii(port)])], [2, tlv(3, u16(120))],
+    [3, tlv(5, ascii(name))], [4, tlv(7, [0, cap, 0, cap])], ['Ende', tlv(0, [])]]);
 }
 function dnsMessage(mx, reply) {
   const id = mx ? 0x9b02 : 0x6a1e, type = mx ? 15 : 1, name = mx ? 'example.com' : 'www.example.com';
@@ -427,7 +411,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '2,5 (zwischen 2 und 3)'], ['Transport', 'direkt in Ethernet (0x0806)'], ['Port', 'keiner'], ['Ziel Request', 'Broadcast ff:ff:ff:ff:ff:ff'], ['Cache', 'Windows ~ 2 Min., Router oft 4 Std.'], ['Standard', 'RFC 826']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'lsrv'], lab: { lsrv: 'Drucker' },
-  cmds: [['Windows', 'arp -a', 'ARP-Cache anzeigen'], ['Router-CLI', 'show ip arp', 'ARP-Tabelle des Routers'], ['Linux', 'ip neigh', 'Nachbarn (ARP/NDP)']],
+  cmds: [['Windows', 'arp -a', 'ARP-Cache anzeigen'], ['Geräte-CLI', 'show arp', 'ARP-Tabelle des Routers'], ['Linux', 'ip neigh', 'Nachbarn (ARP/NDP)']],
   traps: ['Request = Broadcast, Reply = Unicast.', 'Für Ziele in anderen Netzen fragt der PC nach der MAC des Gateways, nicht nach der des Ziels.', 'ARP gibt es nur bei IPv4. IPv6 nutzt NDP.'],
   phases: ['Anfrage', 'Antwort', 'Nutzen'],
   packets: [
@@ -449,8 +433,8 @@ export const PROTOCOLS = [
   facts: [['Schicht', '3 (Hilfsprotokoll von IP)'], ['IP-Protokoll', '1'], ['Port', 'keiner'], ['ping', 'Typ 8 → Typ 0'], ['traceroute', 'TTL 1, 2, 3 … → Typ 11'], ['Standard', 'RFC 792']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'dns'], lab: { inet: 'Provider-Router' },
-  cmds: [['Windows', 'ping 8.8.8.8 · tracert 8.8.8.8', 'Erreichbarkeit, Weg'], ['Router-CLI', 'ping · traceroute', 'Vom Router aus'], ['Linux', 'ping -c 4 · traceroute', '']],
-  traps: ['ICMP hat keine Ports.', 'Windows: tracert. Router-CLI und Linux: traceroute.', 'Ping fehlgeschlagen heißt nicht „Host aus“: Eine Firewall kann ICMP blocken.', 'Ping auf der Router-CLI: ! = Antwort, . = Timeout, U = unreachable.'],
+  cmds: [['Windows', 'ping 8.8.8.8 · tracert 8.8.8.8', 'Erreichbarkeit, Weg'], ['Geräte-CLI', 'ping · traceroute', 'Vom Router aus'], ['Linux', 'ping -c 4 · traceroute', '']],
+  traps: ['ICMP hat keine Ports.', 'Windows: tracert. Geräte-CLI und Linux: traceroute.', 'Ping fehlgeschlagen heißt nicht „Host aus“: Eine Firewall kann ICMP blocken.', 'Manche Geräte-CLIs kürzen Ping-Ergebnisse ab, z. B. ! = Antwort, . = Timeout, U = unreachable.'],
   phases: ['ping', 'traceroute'],
   packets: [
     P('pc', 'dns', 'ICMP', 'Echo (ping) request id=0x1a2b, seq=1, ttl=128', [E(MAC.pc, MAC.r), IP('192.168.1.10', '8.8.8.8', 1, { ttl: 128 }), ICMP(8, 0, 'Echo Request'), echoData],
@@ -473,7 +457,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '3'], ['Protokoll', 'ICMPv6 (Next Header 58)'], ['RS / RA', 'Typ 133 / 134'], ['NS / NA', 'Typ 135 / 136'], ['Adresse', '128 Bit, Präfix meist /64'], ['Standard', 'RFC 4861, 4862']],
   exam: ['Profi', 'AP1'],
   nodes: ['pc', 'sw', 'r'], sub: { pc: 'fe80::21a:2bff:fe3c:4d10', r: '2001:db8:1::1' },
-  cmds: [['Windows', 'ipconfig · netsh interface ipv6 show neighbors', ''], ['Router-CLI', 'ipv6 unicast-routing · show ipv6 neighbors', 'Ohne unicast-routing kein RA'], ['Linux', 'ip -6 addr · ip -6 neigh', '']],
+  cmds: [['Windows', 'ipconfig · netsh interface ipv6 show neighbors', ''], ['Geräte-CLI', 'set ipv6 forwarding enable · show ipv6 neighbors', 'Ohne Forwarding kein RA'], ['Linux', 'ip -6 addr · ip -6 neigh', '']],
   traps: ['Kein Broadcast bei IPv6: Multicast (ff02::1 alle Knoten, ff02::2 alle Router).', 'Link-Local fe80::/10 hat jedes Interface automatisch.', 'EUI-64: MAC in der Mitte teilen, fffe einfügen, 7. Bit kippen.', 'Router brauchen ipv6 unicast-routing, sonst senden sie keine RAs.'],
   phases: ['Router finden', 'Adresse prüfen', 'Nachbar finden'],
   packets: [
@@ -510,11 +494,11 @@ export const PROTOCOLS = [
   extra: { sw2: { kind: 'switch', pos: [1.6, 1.2], label: 'SW2', ports: 4 }, pc2: { kind: 'pc', pos: [6.4, 1.2], label: 'Verkauf 2', sub: '10.10.0.12' } },
   links: [['pc', 'sw'], ['sw', 'sw2', { kind: 'trunk', lb: 'Trunk' }], ['sw2', 'pc2']],
   lab: { pc: 'Verkauf 1' }, sub: { pc: '10.10.0.11 · VLAN 10' },
-  cmds: [['Router-CLI', 'switchport mode trunk', 'Port als Trunk'], ['Router-CLI', 'switchport trunk allowed vlan 10,20', 'Nur diese VLANs'], ['Router-CLI', 'show interfaces trunk', 'Trunks prüfen']],
+  cmds: [['Geräte-CLI', 'set interface eth1 mode trunk', 'Port als Trunk'], ['Geräte-CLI', 'set interface eth1 trunk allowed 10,20', 'Nur diese VLANs'], ['Linux', 'ip link add link eth0 name eth0.10 type vlan id 10', 'VLAN-Interface']],
   traps: ['Die PC-Ports senden hier ungetaggt. Ein Voice-VLAN kann am selben Port getaggt laufen.', 'Native VLAN muss auf beiden Seiten gleich sein, sonst „native VLAN mismatch“.', 'ISL ist ein veraltetes herstellereigenes Verfahren. Heute: 802.1Q.', 'VLAN 1 und 1002 bis 1005 lassen sich nicht löschen.'],
   phases: ['Access', 'Trunk', 'Access'],
   packets: [
-    P('pc', 'sw', 'Ethernet', 'Frame ohne Tag an Access-Port Fa0/1 (VLAN 10)', [E(MAC.pc, MAC.pc2), ...vlanPing()],
+    P('pc', 'sw', 'Ethernet', 'Frame ohne Tag an Access-Port port1 (VLAN 10)', [E(MAC.pc, MAC.pc2), ...vlanPing()],
       { kind: 'frame', phase: 'Access', note: 'Der PC weiß nichts von VLANs. Er schickt einen normalen Frame. Der Switch ordnet ihn über den Port VLAN 10 zu.' }),
     P('sw', 'sw2', '802.1Q', 'VLAN 10 tagged frame über den Trunk', [{ n: 'Ethernet II', b: 12, c: 'l2', s: `${MAC.pc} → ${MAC.pc2}`, enc: { t: 'macs', src: MAC.pc, dst: MAC.pc2 }, f: [['Ziel-MAC', MAC.pc2, 'Unverändert.', true], ['Quell-MAC', MAC.pc, 'Unverändert.', true]] },
       { n: '802.1Q-Tag', b: 4, c: 'tag', s: 'VLAN 10', enc: { t: 'vlan', vid: 10 }, f: [['TPID', '0x8100', 'Steht dort, wo sonst der EtherType steht: „Achtung, hier kommt ein Tag“.', false, true], ['TCI', 'PCP 0 · DEI 0 · VID 10', 'Bit 15–13: Priorität (3 Bit), Bit 12: Drop Eligible (1 Bit), Bit 11–0: VLAN-ID (12 Bit).', false, true]] },
@@ -533,7 +517,7 @@ export const PROTOCOLS = [
   extra: { sw2: { kind: 'switch', pos: [4.4, -2.6], label: 'SW2', ports: 3 }, sw3: { kind: 'switch', pos: [4.4, 4.4], label: 'SW3', ports: 3 } },
   links: [['sw', 'sw2'], ['sw', 'sw3'], ['sw2', 'sw3']],
   lab: { sw: 'SW1 (Root)' }, sub: { sw: 'Prio 4096', sw2: 'Prio 32768', sw3: 'Prio 32768' },
-  cmds: [['Router-CLI', 'show spanning-tree', 'Root, Rollen, Kosten'], ['Router-CLI', 'spanning-tree vlan 1 root primary', 'Switch zur Root machen'], ['Router-CLI', 'spanning-tree portfast', 'Access-Port sofort aktiv']],
+  cmds: [['Geräte-CLI', 'show stp', 'Root, Rollen, Kosten'], ['Geräte-CLI', 'set stp priority 4096', 'Switch zur Root machen'], ['Geräte-CLI', 'set interface port5 stp edge', 'Access-Port sofort aktiv']],
   traps: ['Bridge-ID = Priorität (Vielfache von 4096) + VLAN + MAC.', 'Gleiche Priorität: niedrigste MAC gewinnt.', 'Kosten: 10 Mbit 100, 100 Mbit 19, 1 Gbit 4, 10 Gbit 2.', 'Root Bridge: alle Ports Designated.'],
   phases: ['Root sendet', 'Portwahl'],
   packets: [
@@ -543,20 +527,20 @@ export const PROTOCOLS = [
       { phase: 'Portwahl', links: { 'sw2-sw3': 'blocked' }, note: 'SW2 und SW3 haben dieselben Root-Pfadkosten. Die kleinere Bridge-ID macht SW2 hier zum Designated Switch. SW3 hält seinen Port zu SW2 als Alternate im Zustand Discarding.' }),
   ] },
 
-/* ------------------------------ CDP / LLDP ------------------------------ */
-{ id: 'lldp', name: 'CDP · LLDP', full: 'Nachbarerkennung auf Schicht 2', cat: 'Grundlagen L2/L3', lesson: 'cdp-lldp', capture: 'SW1 ↔ R1',
-  desc: 'Geräte stellen sich ihren direkten Nachbarn vor: Name, Modell, Port, IP. CDP ist herstellereigen und dort meist standardmäßig an, LLDP ist der offene Standard und muss oft erst eingeschaltet werden.',
-  facts: [['Schicht', '2'], ['CDP', 'alle 60 s, Holdtime 180 s'], ['LLDP', 'alle 30 s, Holdtime 120 s'], ['CDP-MAC', '01:00:0c:cc:cc:cc'], ['LLDP-MAC', '01:80:c2:00:00:0e'], ['Standard', 'herstellereigen / IEEE 802.1AB']],
+/* ------------------------------ LLDP ------------------------------ */
+{ id: 'lldp', name: 'LLDP', full: 'Link Layer Discovery Protocol', cat: 'Grundlagen L2/L3', lesson: 'cdp-lldp', capture: 'SW1 ↔ R1',
+  desc: 'Geräte stellen sich ihren direkten Nachbarn vor: Name, Port, Fähigkeiten, Management-IP. LLDP ist der offene Standard IEEE 802.1AB und funktioniert zwischen Geräten aller Hersteller.',
+  facts: [['Schicht', '2'], ['Intervall', 'alle 30 s'], ['TTL', '120 s (4 × Intervall)'], ['Ziel-MAC', '01:80:c2:00:00:0e'], ['EtherType', '0x88cc'], ['Standard', 'IEEE 802.1AB']],
   exam: ['Profi'],
   nodes: ['sw', 'r'], lab: { sw: 'SW1 (Access)', r: 'R1 (Branch)' },
-  cmds: [['Router-CLI', 'show cdp neighbors detail', 'Nachbarn mit IP'], ['Router-CLI', 'lldp run', 'LLDP global einschalten'], ['Router-CLI', 'show lldp neighbors', '']],
-  traps: ['Nur direkte Nachbarn, keine Weiterleitung.', 'Sicherheit: CDP verrät Modell und Software-Version, an Ports zu Fremden abschalten (no cdp enable).', 'LLDP: lldp transmit / lldp receive pro Interface.'],
-  phases: ['CDP', 'LLDP'],
+  cmds: [['Geräte-CLI', 'show lldp neighbors detail', 'Nachbarn mit IP'], ['Geräte-CLI', 'set lldp enable', 'LLDP global einschalten'], ['Linux', 'lldpctl', 'Nachbarn (lldpd)']],
+  traps: ['Nur direkte Nachbarn: Die Ziel-MAC wird von Switches nicht weitergeleitet.', 'Sicherheit: LLDP verrät Modell und Software-Version, an Ports zu Fremden abschalten.', 'Pflicht-TLVs: Chassis ID, Port ID, TTL. Alles andere ist optional.'],
+  phases: ['Router', 'Switch'],
   packets: [
-    P('r', 'sw', 'CDP', 'Device ID: R1  Port ID: GigabitEthernet0/0/0', cdpLayers(),
-      { kind: 'arp', phase: 'CDP', note: 'Der Router stellt sich per CDP vor. SW1 trägt ihn in show cdp neighbors ein.' }),
-    P('sw', 'r', 'LLDP', 'System = SW1  Port = Gi0/1  TTL = 120', [E(MAC.sw, '01:80:c2:00:00:0e', '0x88cc (LLDP)'), lldp()],
-      { kind: 'arp', phase: 'LLDP', note: 'Dasselbe herstellerneutral: LLDP besteht aus TLVs (Typ, Länge, Wert). Nützlich mit IP-Telefonen und Fremdgeräten.' }),
+    P('r', 'sw', 'LLDP', 'System = R1  Port = eth0  TTL = 120', [E(MAC.r, '01:80:c2:00:00:0e', '0x88cc (LLDP)'), lldp(MAC.r, 'eth0', 'R1', 'Router', 16)],
+      { kind: 'arp', phase: 'Router', note: 'Der Router stellt sich vor. SW1 trägt ihn in show lldp neighbors ein: Name, Port beim Nachbarn, Fähigkeit Router.' }),
+    P('sw', 'r', 'LLDP', 'System = SW1  Port = eth1  TTL = 120', [E(MAC.sw, '01:80:c2:00:00:0e', '0x88cc (LLDP)'), lldp()],
+      { kind: 'arp', phase: 'Switch', note: 'Und umgekehrt: LLDP besteht aus TLVs (Typ, Länge, Wert). Jede Seite sendet von sich aus, eine Antwort gibt es nicht.' }),
   ] },
 
 /* ------------------------------ DHCP ------------------------------ */
@@ -565,8 +549,8 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP'], ['Ports', 'Server 67, Client 68'], ['Ablauf', 'D-O-R-A'], ['Verlängerung', 'nach 50 % der Lease'], ['Standard', 'RFC 2131']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'lsrv', 'r'], lab: { lsrv: 'DHCP-Server', pc: 'Neuer PC' }, sub: { pc: '0.0.0.0' },
-  cmds: [['Windows', 'ipconfig /release · /renew', 'Neue Adresse holen'], ['Router-CLI', 'ip helper-address 192.168.1.5', 'DHCP-Relay über Router'], ['Router-CLI', 'show ip dhcp binding', 'Vergebene Adressen']],
-  traps: ['169.254.x.x (APIPA) heißt: kein DHCP-Server erreichbar.', 'Discover geht an 255.255.255.255, Router leiten das nicht weiter: ip helper-address.', 'DHCP-Snooping schützt vor fremden DHCP-Servern.'],
+  cmds: [['Windows', 'ipconfig /release · /renew', 'Neue Adresse holen'], ['Geräte-CLI', 'set interface eth0 dhcp-relay 192.168.1.5', 'DHCP-Relay über Router'], ['Geräte-CLI', 'show dhcp leases', 'Vergebene Adressen']],
+  traps: ['169.254.x.x (APIPA) heißt: kein DHCP-Server erreichbar.', 'Discover geht an 255.255.255.255, Router leiten das nicht weiter: dafür gibt es DHCP-Relay.', 'DHCP-Snooping schützt vor fremden DHCP-Servern.'],
   phases: ['Discover', 'Offer', 'Request', 'Ack'],
   packets: [
     P('pc', ['sw', 'lsrv', 'r'], 'DHCP', 'DHCP Discover - Transaction ID 0x3903f326', [E(MAC.pc, MAC.bc), IP('0.0.0.0', '255.255.255.255', 17, { df: false, note: { src: '0.0.0.0: Der Client hat noch keine Adresse.', dst: 'Broadcast: Er kennt den Server nicht.' } }), UDP(68, 67, { note: 'Port 67: DHCP-Server.' }),
@@ -589,8 +573,8 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP (TCP für große Antworten, Zonentransfer)'], ['Port', '53'], ['Records', 'A, AAAA, CNAME, MX, NS, PTR, TXT'], ['Cache', 'je nach TTL'], ['Standard', 'RFC 1034, 1035']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'dns'],
-  cmds: [['Windows', 'nslookup www.example.com', 'Namen auflösen'], ['Windows', 'ipconfig /displaydns · /flushdns', 'Cache zeigen, leeren'], ['Router-CLI', 'ip name-server 8.8.8.8 · ip domain-lookup', '']],
-  traps: ['A = IPv4, AAAA = IPv6, MX = Mailserver, PTR = Rückwärtssuche.', 'DNS nutzt UDP 53 und TCP 53.', '„Webseite nicht erreichbar, IP geht“: typisch DNS-Problem.', 'Router-CLI: no ip domain-lookup verhindert lange Wartezeit bei Tippfehlern.'],
+  cmds: [['Windows', 'nslookup www.example.com', 'Namen auflösen'], ['Windows', 'ipconfig /displaydns · /flushdns', 'Cache zeigen, leeren'], ['Linux', 'dig www.example.com · resolvectl status', 'Abfrage, aktive DNS-Server']],
+  traps: ['A = IPv4, AAAA = IPv6, MX = Mailserver, PTR = Rückwärtssuche.', 'DNS nutzt UDP 53 und TCP 53.', '„Webseite nicht erreichbar, IP geht“: typisch DNS-Problem.', 'Manche Geräte-CLIs halten Tippfehler für Hostnamen und fragen DNS: Ohne erreichbaren Server folgt lange Wartezeit bei Tippfehlern.'],
   phases: ['Anfrage', 'Antwort'],
   packets: [
     P('pc', 'dns', 'DNS', 'Standard query 0x6a1e A www.example.com', [E(MAC.pc, MAC.r), IP('192.168.1.10', '8.8.8.8', 17), UDP(52311, 53, { note: 'Port 53: DNS.' }),
@@ -613,8 +597,8 @@ export const PROTOCOLS = [
   facts: [['Schicht', '3 (PAT auch 4)'], ['Privat', '10/8, 172.16/12, 192.168/16'], ['inside local', '192.168.1.10'], ['inside global', '203.0.113.2'], ['PAT', 'viele Hosts, eine IP (Overload)'], ['Standard', 'RFC 3022']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'web'], lab: { r: 'R1 (NAT)' }, sub: { r: 'außen 203.0.113.2' },
-  cmds: [['Router-CLI', 'ip nat inside source list 1 interface g0/1 overload', 'PAT'], ['Router-CLI', 'ip nat inside · ip nat outside', 'Seiten festlegen'], ['Router-CLI', 'show ip nat translations', 'Tabelle prüfen']],
-  traps: ['inside local = private IP des Hosts, inside global = öffentliche IP nach NAT.', 'overload = PAT.', 'Statisches NAT (1:1) für Server, die von außen erreichbar sein müssen.', 'Vergessene ip nat inside/outside sind der häufigste Fehler.'],
+  cmds: [['Geräte-CLI', 'set nat source 192.168.1.0/24 masquerade', 'PAT'], ['Geräte-CLI', 'set nat inside eth0 · set nat outside eth1', 'Seiten festlegen'], ['Geräte-CLI', 'show nat translations', 'Tabelle prüfen']],
+  traps: ['inside local = private IP des Hosts, inside global = öffentliche IP nach NAT.', 'PAT (masquerade, overload) = viele interne Hosts teilen eine öffentliche IP über Ports.', 'Statisches NAT (1:1) für Server, die von außen erreichbar sein müssen.', 'Vergessene inside/outside-Zuordnungen sind der häufigste Fehler.'],
   phases: ['Innen', 'Übersetzt', 'Zurück'],
   packets: [
     P('pc', 'r', 'TCP', '51000 → 443 [SYN] vor NAT', [E(MAC.pc, MAC.r), IP('192.168.1.10', '203.0.113.10', 6, { note: { src: 'inside local: private Adresse.' } }), TCP(51000, 443, 'SYN', 0, '–')],
@@ -633,7 +617,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP'], ['Port', '123'], ['Stratum', '0 Atomuhr/GPS, 1 direkt daran, max. 15'], ['Modi', '3 Client, 4 Server'], ['Standard', 'RFC 5905']],
   exam: ['Profi', 'AP2'],
   nodes: ['r', 'sw', 'lsrv'], lab: { lsrv: 'NTP-Server' }, sub: { lsrv: '192.168.1.5 · Stratum 2' },
-  cmds: [['Router-CLI', 'ntp server 192.168.1.5', 'Zeitquelle'], ['Router-CLI', 'show ntp associations · show ntp status', ''], ['Windows', 'w32tm /query /status', '']],
+  cmds: [['Geräte-CLI', 'set ntp server 192.168.1.5', 'Zeitquelle'], ['Geräte-CLI', 'show ntp', 'Quellen und Stratum'], ['Windows', 'w32tm /query /status', '']],
   traps: ['Stratum 16 = nicht synchronisiert.', 'ntp master macht einen Router selbst zur Quelle.', 'Für Logs zusätzlich service timestamps log datetime msec.'],
   phases: ['Anfrage', 'Antwort'],
   packets: [
@@ -699,7 +683,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', 'zwischen 4 und 7'], ['Transport', 'TCP'], ['Port', '443 (HTTPS)'], ['Handshake', '1 RTT (TLS 1.3)'], ['Schlüssel', 'ECDHE + AES-GCM / ChaCha20'], ['Standard', 'RFC 8446']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'web'],
-  cmds: [['Linux', 'openssl s_client -connect www.example.com:443', 'Zertifikat ansehen'], ['Browser', 'Schloss-Symbol → Zertifikat', ''], ['Router-CLI', 'ip http secure-server', 'HTTPS statt HTTP für die GUI']],
+  cmds: [['Linux', 'openssl s_client -connect www.example.com:443', 'Zertifikat ansehen'], ['Browser', 'Schloss-Symbol → Zertifikat', ''], ['Geräte-CLI', 'set management https enable', 'HTTPS statt HTTP für die GUI']],
   traps: ['Symmetrisch verschlüsselt (schnell), Schlüssel asymmetrisch ausgehandelt.', 'Zertifikat: öffentlicher Schlüssel, von einer CA signiert.', 'SNI im ClientHello zeigt den Servernamen (noch unverschlüsselt).', 'SSL 3.0, TLS 1.0 und 1.1 sind veraltet.'],
   phases: ['Hello', 'Server', 'Fertig', 'Daten'],
   packets: [
@@ -724,7 +708,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['FTP', 'TCP 21 Steuerung, 20 / dynamisch Daten'], ['TFTP', 'UDP 69, ohne Login'], ['Sicher', 'SFTP (SSH, 22), FTPS (TLS)'], ['Modi', 'aktiv / passiv'], ['Standard', 'RFC 959, 1350']],
   exam: ['Profi', 'AP1'],
   nodes: ['pc', 'sw', 'lsrv'], lab: { lsrv: 'FTP-Server' },
-  cmds: [['Router-CLI', 'copy running-config tftp:', 'Konfig sichern'], ['Router-CLI', 'copy ftp: flash:', 'Firmware laden'], ['Router-CLI', 'ip ftp username · ip ftp password', '']],
+  cmds: [['Geräte-CLI', 'save config tftp://192.168.1.5/r1.cfg', 'Konfig sichern'], ['Geräte-CLI', 'install firmware ftp://192.168.1.5/fw.bin', 'Firmware laden'], ['Linux', 'curl -O ftp://192.168.1.5/fw.bin', '']],
   traps: ['FTP: Passwort im Klartext. In der Prüfung: unsicher.', 'TFTP: UDP, kein Login, kein Verzeichnislisting.', 'Passiv: Der Server nennt den Datenport, gut für Firewalls und NAT.'],
   phases: ['Login', 'Passiv', 'Datei'],
   packets: [
@@ -754,8 +738,8 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'TCP'], ['Port', 'SSH 22, Telnet 23'], ['Version', 'SSHv2'], ['Voraussetzung', 'Hostname, Domain, RSA-Schlüssel, lokaler Benutzer'], ['Standard', 'RFC 4253']],
   exam: ['Profi', 'AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r'], lab: { pc: 'Admin-PC' },
-  cmds: [['Router-CLI', 'ip domain-name firma.local · crypto key generate rsa modulus 2048', 'Schlüssel'], ['Router-CLI', 'line vty 0 4 · transport input ssh · login local', 'Nur SSH'], ['Router-CLI', 'ip ssh version 2', '']],
-  traps: ['RSA-Schlüssel: mindestens 2048 Bit. 768 Bit ist nur die technische Untergrenze vieler Geräte.', 'login local braucht username … secret ….', 'transport input ssh sperrt Telnet aus.', 'Konsole: physisch, kein Netz nötig.'],
+  cmds: [['Geräte-CLI', 'set domain firma.local · set ssh key rsa 2048', 'Schlüssel'], ['Geräte-CLI', 'set management telnet disable · set management login local-users', 'Nur SSH'], ['Linux', 'ssh admin@192.168.1.1', 'Verbinden']],
+  traps: ['RSA-Schlüssel: mindestens 2048 Bit. 768 Bit ist nur die technische Untergrenze vieler Geräte.', 'Lokale Anmeldung braucht einen lokalen Benutzer mit Passwort.', 'Erst Telnet abschalten, dann ist nur noch SSH offen.', 'Konsole: physisch, kein Netz nötig.'],
   phases: ['Version', 'Schlüssel', 'Verschlüsselt', 'Vergleich'],
   packets: [
     P('r', 'pc', 'SSHv2', 'Server: Protocol (SSH-2.0-Laborrouter_1.0)', [E(MAC.r, MAC.pc), IP('192.168.1.1', '192.168.1.10', 6), TCP(22, 51515, 'PSH, ACK', 1, 1, { server: true }), line('SSH', 'Banner', 'SSH-2.0-Laborrouter_1.0', 'Versionskennung vor dem Schlüsselaustausch.')],
@@ -765,7 +749,7 @@ export const PROTOCOLS = [
     P('pc', 'r', 'SSHv2', 'Client: Encrypted packet (len=64)', [E(MAC.pc, MAC.r), IP('192.168.1.10', '192.168.1.1', 6), TCP(51515, 22, 'PSH, ACK', 1500, 1400), A('SSH', 64, [['Inhalt', DOT, 'Benutzername und Passwort, verschlüsselt. Nicht lesbar.', false, true]])],
       { phase: 'Verschlüsselt', note: 'Login und alle Befehle laufen verschlüsselt.' }),
     P('pc', 'r', 'TELNET', 'Telnet Data: geheim123', [E(MAC.pc, MAC.r), IP('192.168.1.10', '192.168.1.1', 6), TCP(51520, 23, 'PSH, ACK', 40, 80), line('Telnet', 'Eingabe', 'geheim123', 'Die Eingabe des Clients ist im Klartext lesbar.')],
-      { kind: 'bcast', phase: 'Vergleich', note: 'Dasselbe mit Telnet (Port 23): Jeder Mitschnitt zeigt das Passwort. Darum transport input ssh.' }),
+      { kind: 'bcast', phase: 'Vergleich', note: 'Dasselbe mit Telnet (Port 23): Jeder Mitschnitt zeigt das Passwort. Darum Telnet abschalten.' }),
   ] },
 
 /* ------------------------------ SNMP ------------------------------ */
@@ -774,7 +758,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP'], ['Ports', '161 Abfragen, 162 Traps'], ['Versionen', 'v1, v2c (Community), v3 (Benutzer + Verschlüsselung)'], ['Nachrichten', 'Get, Set, GetBulk, Trap, Inform'], ['Standard', 'RFC 3411 ff.']],
   exam: ['Profi', 'AP2'],
   nodes: ['lsrv', 'sw', 'r'], lab: { lsrv: 'NMS (Monitoring)' },
-  cmds: [['Router-CLI', 'snmp-server community FIRMA ro', 'v2c, nur lesen'], ['Router-CLI', 'snmp-server host 192.168.1.5 version 2c FIRMA', 'Traps senden'], ['Linux', 'snmpget -v2c -c FIRMA 192.168.1.1 sysUpTime.0', '']],
+  cmds: [['Geräte-CLI', 'set snmp community FIRMA read-only', 'v2c, nur lesen'], ['Geräte-CLI', 'set snmp trap-host 192.168.1.5 version 2c FIRMA', 'Traps senden'], ['Linux', 'snmpget -v2c -c FIRMA 192.168.1.1 sysUpTime.0', '']],
   traps: ['Community-String in v1/v2c ist Klartext. Nur v3 verschlüsselt (authPriv).', 'Get vom Manager an Port 161, Trap vom Agent an Port 162.', 'Inform = Trap mit Bestätigung.'],
   phases: ['Abfrage', 'Antwort', 'Trap'],
   packets: [
@@ -783,7 +767,7 @@ export const PROTOCOLS = [
       { phase: 'Abfrage', note: 'Das Monitoring fragt den Router regelmäßig ab (Polling).' }),
     P('r', 'lsrv', 'SNMP', 'get-response 1.3.6.1.2.1.1.3.0 = 123456700', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(161, 49200), A('SNMP', 47, [['PDU', 'GetResponse', ''], ['Wert', '123456700 TimeTicks (rund 14,29 Tage)', 'Hundertstelsekunden seit der letzten Initialisierung des Netzwerkmanagements.', false, true]], 'Response')],
       { kind: 'reply', phase: 'Antwort', note: 'Der Agent auf dem Router antwortet mit dem Wert.' }),
-    P('r', 'lsrv', 'SNMP', 'snmpV2-trap linkDown ifIndex=2', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56001, 162, { note: 'Port 162: Trap-Empfänger.' }), A('SNMP', 92, [['PDU', 'SNMPv2-Trap', 'Ungefragt vom Gerät.', false, true], ['Ereignis', 'linkDown (Gi0/0/1)', 'Ein Interface ist ausgefallen.', false, true]], 'Trap')],
+    P('r', 'lsrv', 'SNMP', 'snmpV2-trap linkDown ifIndex=2', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56001, 162, { note: 'Port 162: Trap-Empfänger.' }), A('SNMP', 92, [['PDU', 'SNMPv2-Trap', 'Ungefragt vom Gerät.', false, true], ['Ereignis', 'linkDown (eth1)', 'Ein Interface ist ausgefallen.', false, true]], 'Trap')],
       { kind: 'bcast', phase: 'Trap', note: 'Fällt ein Link aus, meldet sich der Router sofort selbst, ohne auf die nächste Abfrage zu warten.' }),
   ] },
 
@@ -793,12 +777,12 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP (oder TCP/TLS)'], ['Port', '514'], ['Schweregrade', '0 bis 7'], ['Priorität', 'Facility × 8 + Severity'], ['Standard', 'RFC 5424']],
   exam: ['Profi', 'AP2'],
   nodes: ['r', 'sw', 'lsrv'], lab: { lsrv: 'Syslog-Server' },
-  cmds: [['Router-CLI', 'logging host 192.168.1.5', 'Zentraler Server'], ['Router-CLI', 'logging trap warnings', 'Ab Stufe 4 senden'], ['Router-CLI', 'show logging', 'Lokaler Puffer']],
+  cmds: [['Geräte-CLI', 'set syslog server 192.168.1.5', 'Zentraler Server'], ['Geräte-CLI', 'set syslog server 192.168.1.5 level 4', 'Ab Stufe 4 senden'], ['Geräte-CLI', 'show log', 'Lokaler Puffer']],
   traps: ['Merkspruch 0 bis 7: Every Awesome Computer Engineer Will Need Ice cream Daily (Emergency, Alert, Critical, Error, Warning, Notification, Informational, Debugging).', 'logging trap 4 sendet 0 bis 4.', 'terminal monitor zeigt Logs in SSH-Sitzungen.'],
   phases: ['Meldung'],
   packets: [
-    P('r', 'lsrv', 'Syslog', 'LOCAL7.NOTICE: Interface Gi0/0/1 changed state to down', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56002, 514, { note: 'Port 514: Syslog.' }),
-      syslog(5, '2026-11-26T14:05:01.123Z', 'Interface Gi0/0/1 changed state to down')],
+    P('r', 'lsrv', 'Syslog', 'LOCAL7.NOTICE: Interface eth1 changed state to down', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56002, 514, { note: 'Port 514: Syslog.' }),
+      syslog(5, '2026-11-26T14:05:01.123Z', 'Interface eth1 changed state to down')],
       { kind: 'bcast', phase: 'Meldung', note: 'Der Router meldet: Interface down. Der Server speichert die Meldung zentral.' }),
     P('r', 'lsrv', 'Syslog', 'LOCAL7.ERR: CPU time limit exceeded', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56002, 514),
       syslog(3, '2026-11-26T14:05:08.260Z', 'CPU time limit exceeded')],
@@ -812,7 +796,7 @@ export const PROTOCOLS = [
   exam: ['Profi'],
   nodes: ['r', 'r2'], extra: { r2: { kind: 'router', pos: [6, 1.2], label: 'R2', sub: 'RID 2.2.2.2' } },
   links: [['r', 'r2', { lb: '10.0.12.0/30 · Kosten 1' }]], lab: { r: 'R1' }, sub: { r: 'RID 1.1.1.1' },
-  cmds: [['Router-CLI', 'router ospf 1 · network 10.0.12.0 0.0.0.3 area 0', 'Aktivieren'], ['Router-CLI', 'show ip ospf neighbor', 'Nachbarn: FULL?'], ['Router-CLI', 'show ip route ospf', 'O-Routen']],
+  cmds: [['Geräte-CLI', 'set ospf enable · set ospf network 10.0.12.0/30 area 0', 'Aktivieren'], ['Geräte-CLI', 'show ospf neighbors', 'Nachbarn: FULL?'], ['Geräte-CLI', 'show ip route', 'O-Routen']],
   traps: ['Für Nachbarschaft müssen Area, Hello/Dead, Subnetz, Authentifizierung und MTU passen.', 'Router-ID: manuell, sonst höchste Loopback-IP, sonst höchste aktive IP.', 'Kosten = Referenzbandbreite / Bandbreite; oft voreingestellt 100 Mbit/s (anpassen!), im Simulator 1000 Mbit/s.', 'Zustände: Down, Init, 2-Way, ExStart, Exchange, Loading, Full.'],
   phases: ['Hello', 'Datenbank', 'Bestätigung'],
   packets: [
@@ -871,7 +855,7 @@ export const PROTOCOLS = [
   facts: [['Rollen', 'Supplicant, Authenticator, Auth-Server'], ['EAP', 'EAPOL zwischen Client und AP/Switch'], ['RADIUS', 'UDP 1812 Auth, 1813 Accounting'], ['TACACS+', 'TCP 49, trennt AAA'], ['Methoden', 'PEAP, EAP-TLS'], ['Standard', 'IEEE 802.1X, RFC 2865']],
   exam: ['Profi', 'AP2'],
   nodes: ['lap', 'ap', 'sw', 'lsrv'], lab: { lsrv: 'RADIUS-Server' }, sub: { lsrv: '192.168.1.5 (NPS)' },
-  cmds: [['Router-CLI', 'aaa new-model · radius server NPS', 'AAA'], ['Router-CLI', 'dot1x system-auth-control', '802.1X am Switch'], ['Router-CLI', 'authentication port-control auto', 'Pro Port']],
+  cmds: [['Geräte-CLI', 'set radius server 192.168.1.20 secret …', 'AAA'], ['Geräte-CLI', 'set dot1x enable', '802.1X am Switch'], ['Geräte-CLI', 'set interface port3 dot1x auto', 'Pro Port']],
   traps: ['AAA = Authentication, Authorization, Accounting.', 'Beim klassischen RADIUS sind viele Attribute offen lesbar. TACACS+ schützt üblicherweise den Body durch Verschleierung, der Header bleibt lesbar.', 'RADIUS = UDP, TACACS+ = TCP 49.', 'Bis zur Anmeldung lässt der Port nur EAPOL durch.'],
   phases: ['Identität', 'RADIUS', 'Ergebnis'],
   packets: [

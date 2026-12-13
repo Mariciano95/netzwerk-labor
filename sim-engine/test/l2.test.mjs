@@ -151,13 +151,13 @@ test('STP Root election, port roles (RP/DP/BLK), loop prevention in triangle, an
   assert.equal(stp1.ports.eth0.role, 'DP');
   assert.equal(stp1.ports.eth1.role, 'DP');
   assert.equal(stp1.ports.eth2.role, 'DP');
-  assert.equal(stp1.ports.eth0.logicalPort, 'po1');
-  assert.equal(stp1.ports.eth1.logicalPort, 'po1');
+  assert.equal(stp1.ports.eth0.logicalPort, 'lag1');
+  assert.equal(stp1.ports.eth1.logicalPort, 'lag1');
 
-  // SW2 reaches Root via 2-link LACP bundle po1 (cost 3 < single 1G cost 4)
+  // SW2 reaches Root via 2-link LACP bundle lag1 (cost 3 < single 1G cost 4)
   assert.equal(stp2.isRoot, false);
   assert.equal(stp2.rootDeviceId, 'sw-1');
-  assert.equal(stp2.rootPort, 'po1');
+  assert.equal(stp2.rootPort, 'lag1');
   assert.equal(stp2.rootCost, 3);
   assert.equal(stp2.ports.eth0.role, 'RP');
   assert.equal(stp2.ports.eth1.role, 'RP');
@@ -207,7 +207,7 @@ test('STP Root election, port roles (RP/DP/BLK), loop prevention in triangle, an
   assert.equal(stp3After.ports.eth1.role, 'RP');
   assert.equal(stp3After.ports.eth1.state, 'forwarding');
   assert.equal(stp3After.rootPort, 'eth1');
-  assert.equal(stp3After.rootCost, 7); // 3 (po1) + 4 (SW2-SW3)
+  assert.equal(stp3After.rootCost, 7); // 3 (lag1) + 4 (SW2-SW3)
   assert.equal(sim.getMacTable('sw-3').length, 0, 'STP topology change must flush MAC table');
 
   // Ping immediately succeeds via SW2 -> SW3 failover path!
@@ -227,10 +227,10 @@ test('STP Root election, port roles (RP/DP/BLK), loop prevention in triangle, an
 test('LACP/Static LAG modes (active+passive up, passive+passive mismatch), STP cost reduction, and single-link failover', () => {
   const sim = createSimulation(stpLagPreset);
 
-  // Initial active+active LAG po1 between SW1 and SW2 is UP with 2000 Mbps
+  // Initial active+active LAG lag1 between SW1 and SW2 is UP with 2000 Mbps
   let sw1Lags = sim.getLagGroups('sw-1');
   assert.equal(sw1Lags.length, 1);
-  assert.equal(sw1Lags[0].name, 'po1');
+  assert.equal(sw1Lags[0].name, 'lag1');
   assert.equal(sw1Lags[0].status, 'up');
   assert.equal(sw1Lags[0].speedMbps, 2000);
   assert.deepEqual(sw1Lags[0].activeMembers, ['eth0', 'eth1']);
@@ -261,12 +261,12 @@ test('LACP/Static LAG modes (active+passive up, passive+passive mismatch), STP c
   assert.equal(sim.getLagGroups('sw-1')[0].status, 'up');
   assert.equal(sim.getLagGroups('sw-2')[0].status, 'up');
 
-  // Verify MAC learning stores logical port 'po1' and never loops back across sibling LAG member
+  // Verify MAC learning stores logical port 'lag1' and never loops back across sibling LAG member
   sim.ping('pc-1', '10.0.50.20', { count: 1 });
   sim.runToIdle();
   assert.ok(
-    sim.getMacTable('sw-1').some((m) => m.iface === 'po1'),
-    'SW1 MAC table must record logical port po1 for frames arriving over LAG'
+    sim.getMacTable('sw-1').some((m) => m.iface === 'lag1'),
+    'SW1 MAC table must record logical port lag1 for frames arriving over LAG'
   );
 
   // Failover on single member cable cut (cut link-1 between SW1:eth0 and SW2:eth0)
@@ -284,13 +284,13 @@ test('LACP/Static LAG modes (active+passive up, passive+passive mismatch), STP c
   const lagFailLines = lagFailEvents.filter((e) => e.kind === 'cli:output').flatMap((e) => e.lines);
   assert.ok(lagFailLines.some((l) => l.includes('1 Pakete gesendet, 1 empfangen, 0% Paketverlust')));
 
-  // Learned unicast on LAG po1 emits vlan-dropped (802.1Q) when po1 disallows frame VLAN
-  assert.ok(sim.getMacTable('sw-1').some((m) => m.iface === 'po1' && m.vlan === 1));
+  // Learned unicast on LAG lag1 emits vlan-dropped (802.1Q) when lag1 disallows frame VLAN
+  assert.ok(sim.getMacTable('sw-1').some((m) => m.iface === 'lag1' && m.vlan === 1));
   assert.equal(
     sim.configureSwitchport('sw-1', 'eth1', { switchportMode: 'trunk', allowedVlans: [10] }).ok,
     true
   );
-  // Server1 sends unicast ping to PC1 (ARP already cached on Server1) -> hits SW1 with MAC learned on po1
+  // Server1 sends unicast ping to PC1 (ARP already cached on Server1) -> hits SW1 with MAC learned on lag1
   sim.ping('srv-1', '10.0.50.10', { count: 1, timeoutMs: 1100 });
   const lagVlanDropEvents = sim.runToIdle();
   const lagVlanDrop = lagVlanDropEvents.find(
@@ -299,7 +299,7 @@ test('LACP/Static LAG modes (active+passive up, passive+passive mismatch), STP c
       e.deviceId === 'sw-1' &&
       e.action === 'vlan-dropped' &&
       e.protocol === '802.1Q' &&
-      e.summary.includes('po1')
+      e.summary.includes('lag1')
   );
   assert.ok(lagVlanDrop, 'Unavailable LAG egress due to VLAN restriction must emit vlan-dropped / 802.1Q');
 });

@@ -1594,7 +1594,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const suspended = upMembers.filter((u) => signature(u) !== refSig).map((u) => u.iface.id);
       result.set(group, {
         group,
-        name: `po${group}`,
+        name: `lag${group}`,
         members,
         mode: firstMode,
         localModeConsistent,
@@ -1718,7 +1718,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
   function getLogicalPortId(deviceId: string, iface: InterfaceSpec): string {
     if (iface.channelGroup !== undefined) {
-      return `po${iface.channelGroup}`;
+      return `lag${iface.channelGroup}`;
     }
     return iface.id;
   }
@@ -1840,7 +1840,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           const peerDev = conn ? getDeviceRef(conn.peerDeviceId) : undefined;
           const peerIf = peerDev && conn ? getInterfaceRef(peerDev, conn.peerIfaceId) : undefined;
           const peerLogPort =
-            peerIf && peerIf.channelGroup !== undefined ? `po${peerIf.channelGroup}` : undefined;
+            peerIf && peerIf.channelGroup !== undefined ? `lag${peerIf.channelGroup}` : undefined;
 
           if (peerWork && peerWork.enabled && peerLogPort && peerWork.logicalPorts.has(peerLogPort)) {
             const peerLp = peerWork.logicalPorts.get(peerLogPort)!;
@@ -2077,7 +2077,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         const fallbackCost = stpPathCost(conn?.link.speedMbps ?? 1000, 1);
 
         if (iface.channelGroup !== undefined) {
-          const logName = `po${iface.channelGroup}`;
+          const logName = `lag${iface.channelGroup}`;
           const lag = devLags.find((g) => g.group === iface.channelGroup);
           const lr = logicalRoleMap.get(logName);
           if (lag && lag.status === 'up' && lag.activeMembers.includes(iface.id) && lr) {
@@ -4681,7 +4681,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (managedSwitch && ingressIf.channelGroup !== undefined) {
       const lag = findLagForIface(device.id, ingressIf);
       if (!lag || lag.status !== 'up' || !lag.activeMembers.includes(ingressIf.id)) {
-        const lagName = lag?.name ?? `po${ingressIf.channelGroup}`;
+        const lagName = lag?.name ?? `lag${ingressIf.channelGroup}`;
         const stLabel = lag?.status ?? 'down';
         emitDecision(
           device.id,
@@ -4964,7 +4964,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           'dropped',
           'LACP',
           `Ziel-LAG ${destLag.name} (mismatch)`,
-          `Ziel-Port-Channel ${destLag.name} für MAC ${frame.dstMac} hat Status "mismatch" (LACP/LAG-Konflikt) — Frame verworfen`,
+          `Ziel-LAG ${destLag.name} für MAC ${frame.dstMac} hat Status "mismatch" (LACP/LAG-Konflikt) — Frame verworfen`,
           summary
         );
         return;
