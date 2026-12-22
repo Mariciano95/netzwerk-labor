@@ -428,7 +428,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         </div>
         <div class="sim-tab-body" id="simBodyLog" role="tabpanel" aria-labelledby="simTabLog" hidden></div>
         <div class="sim-tab-body" id="simBodyTools" role="tabpanel" aria-labelledby="simTabTools" hidden></div>
-        <div class="sim-pi-overlay" id="simPiOverlay" hidden aria-label="Paket-Inspektor"></div>
+        <div class="sim-pi-overlay" id="simPiOverlay" hidden role="dialog" tabindex="-1" aria-label="Paket-Inspektor"></div>
       </div>
     </section>
   `;
@@ -594,8 +594,17 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
   const piOverlayEl = $('#simPiOverlay', view);
 
+  let piReturn = null;
   function closePacketInspector() {
+    if (piOverlayEl.hidden) return;
+    const hadFocus = piOverlayEl.contains(document.activeElement);
     piOverlayEl.hidden = true;
+    if (hadFocus && piReturn) {
+      // Das Protokoll kann inzwischen neu gezeichnet sein: dann die Zeile desselben Pakets suchen
+      const el = piReturn.el?.isConnected ? piReturn.el : view.querySelector(`[data-log-pkt="${CSS.escape(piReturn.id)}"]`);
+      el?.focus({ preventScroll: true });
+    }
+    piReturn = null;
   }
 
   function openPacketInspector(packetId) {
@@ -608,8 +617,11 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       setCanvasHint('Paket nicht mehr im Capture-Puffer vorhanden.', 2400);
       return;
     }
+    if (piOverlayEl.hidden) piReturn = { el: document.activeElement, id: String(packetId) };
     piOverlayEl.hidden = false;
     packetInspector.showPacket(detail);
+    piOverlayEl.focus({ preventScroll: true });
+    if (matchMedia('(max-width: 1000px)').matches) piOverlayEl.scrollIntoView({ block: 'start' });
   }
 
   function getToolsSim() {
@@ -723,8 +735,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
   }
 
   function exitLabMode() {
-    clearTimeout(autosaveTimer);
-    autosaveTimer = 0;
+    flushAutosave();
     if (!activeLab && $('#simTabLab', view).hidden) {
       syncLabModeUi();
       return;
@@ -2596,7 +2607,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       natAccHtml = `
         <details class="sim-acc" data-acc="nat"${accOpen('nat')}>
           <summary>
-            <span class="sim-acc-title">NAT / PAT (Overload)</span>
+            <span class="sim-acc-title">NAT / PAT (Masquerade)</span>
             <span class="sim-acc-badge${nat.enabled ? ' on' : ''}">${nat.enabled ? 'PAT Aktiv' : 'Aus'}</span>
           </summary>
           <div class="sim-acc-body">
@@ -3870,7 +3881,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           if (evt.kind === 'stp:converge') {
             const rootName = deviceNameById(evt.rootDeviceId);
             return `
-              <div class="sim-log-item act-stp-converge" data-log-dev="${esc(evt.rootDeviceId || '')}" style="cursor:pointer">
+              <div class="sim-log-item act-stp-converge" data-log-dev="${esc(evt.rootDeviceId || '')}" role="button" tabindex="0" style="cursor:pointer">
                 <div class="sim-log-meta">
                   <span class="sim-log-time">${Math.round(evt.timeMs ?? 0)} ms</span>
                   <span class="sim-log-dev">${esc(rootName)}</span>
@@ -3901,7 +3912,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             const protoCls = protoBadgeClass(proto);
             const pktId = evt.packet?.id || '';
             return `
-              <div class="sim-log-item ${act.cls}${pktId ? ' inspectable' : ''}" data-log-dev="${esc(evt.deviceId)}"${pktId ? ` data-log-pkt="${esc(pktId)}" title="Klicken für Paket-Inspektor"` : ''} style="cursor:pointer">
+              <div class="sim-log-item ${act.cls}${pktId ? ' inspectable' : ''}" data-log-dev="${esc(evt.deviceId)}"${pktId ? ` data-log-pkt="${esc(pktId)}" title="Klicken für Paket-Inspektor"` : ''} role="button" tabindex="0" style="cursor:pointer">
                 <div class="sim-log-meta">
                   <span class="sim-log-time">${Math.round(evt.timeMs)} ms</span>
                   <span class="sim-log-dev">${esc(devName)}</span>
@@ -3922,7 +3933,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             : '';
           const pktId = evt.packet?.id || '';
           return `
-            <div class="sim-log-item${pktId ? ' inspectable' : ''}" data-log-dev="${esc(evt.fromDeviceId)}"${pktId ? ` data-log-pkt="${esc(pktId)}" title="Klicken für Paket-Inspektor"` : ''} style="cursor:pointer">
+            <div class="sim-log-item${pktId ? ' inspectable' : ''}" data-log-dev="${esc(evt.fromDeviceId)}"${pktId ? ` data-log-pkt="${esc(pktId)}" title="Klicken für Paket-Inspektor"` : ''} role="button" tabindex="0" style="cursor:pointer">
               <div class="sim-log-meta">
                 <span class="sim-log-time">${Math.round(evt.timeMs)} ms</span>
                 <span class="sim-log-dev">${esc(fromName)} → ${esc(toName)}</span>
@@ -4242,7 +4253,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     }
 
     const filterPillsHtml = LOG_FILTERS.map((f) => `
-      <button type="button" class="sim-filter-pill${logFilter === f.id ? ' on' : ''}" data-log-filter="${esc(f.id)}">${esc(f.label)}</button>
+      <button type="button" class="sim-filter-pill${logFilter === f.id ? ' on' : ''}" aria-pressed="${logFilter === f.id}" data-log-filter="${esc(f.id)}">${esc(f.label)}</button>
     `).join('');
 
     box.innerHTML = `
@@ -4323,6 +4334,12 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
     const listEl = $('#simLogList', box);
     listEl.scrollTop = listEl.scrollHeight;
+    listEl.onkeydown = (e) => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.sim-log-item[role="button"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.target.click();
+    };
     listEl.onclick = (e) => {
       const item = e.target.closest('.sim-log-item');
       if (!item) return;

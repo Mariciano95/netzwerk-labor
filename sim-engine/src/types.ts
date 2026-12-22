@@ -947,8 +947,38 @@ export interface LldpNeighbor {
   managementIp?: string;
 }
 
+/** One entry of the local syslog buffer (severity 0 to 7). */
+export interface DeviceLogEntry {
+  timeMs: number;
+  level: number;
+  facility: string;
+  text: string;
+}
+
+export interface SnoopBinding {
+  mac: string;
+  ip: string;
+  vlan: number;
+  ifaceId: string;
+  expiresAtMs: number;
+}
+
+export interface NtpSource {
+  ip: string;
+  reachable: boolean;
+  /** Stratum of the server; undefined = no usable time there. */
+  stratum?: number;
+}
+
+export interface PortErrorCounters {
+  crc: number;
+  lateCollisions: number;
+}
+
 export interface DeviceExtConfig {
   savedConfig?: string[];
+  /** Device as it was at the last "save config": loaded again after a power cycle. */
+  startup?: DeviceSpec;
   domain?: string;
   users?: Array<{ name: string; hash: string }>;
   sshKeyBits?: number;

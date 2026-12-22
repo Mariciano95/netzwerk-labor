@@ -305,7 +305,7 @@ function submission() {
     [0, 'SMTP', 'STARTTLS', smtp('STARTTLS', 'Der Client fordert den Wechsel zu TLS an.')],
     [1, 'SMTP', '220 Ready to start TLS', smtp('220 Ready to start TLS', 'Jetzt beginnt der TLS-Handshake.')],
     [0, 'TLS', 'Client Hello', tls(217, 'Client Hello', 'Der Client schlägt TLS-Parameter vor.')],
-    [1, 'TLS', 'Server Hello und geschützte Handshake-Daten', tls(1280, 'Serverflug', 'Der Server verwendet hier eine kurze Zertifikatskette.')],
+    [1, 'TLS', 'Server Hello und geschützte Handshake-Daten', tls(1280, 'Server-Nachrichten', 'Der Server verwendet hier eine kurze Zertifikatskette.')],
     [0, 'TLS', 'Finished', tls(74, DOT, 'Der Client schließt den Handshake verschlüsselt ab.')],
     [0, 'Geschützt', 'Application Data', tls(64, DOT, 'Entschlüsselte Sicht: Der Client sendet erneut EHLO. Die Fähigkeiten werden neu ausgehandelt.')],
     [1, 'Geschützt', 'Application Data', tls(108, DOT, 'Entschlüsselte Sicht: Der Server beantwortet EHLO und bietet AUTH und PIPELINING an.')],
@@ -458,7 +458,7 @@ export const PROTOCOLS = [
   exam: ['AP1'],
   nodes: ['pc', 'sw', 'r'], sub: { pc: 'fe80::21a:2bff:fe3c:4d10', r: '2001:db8:1::1' },
   cmds: [['Windows', 'ipconfig · netsh interface ipv6 show neighbors', ''], ['Geräte-CLI', 'set ipv6 forwarding enable · show ipv6 neighbors', 'Ohne Forwarding kein RA'], ['Linux', 'ip -6 addr · ip -6 neigh', '']],
-  traps: ['Kein Broadcast bei IPv6: Multicast (ff02::1 alle Knoten, ff02::2 alle Router).', 'Link-Local fe80::/10 hat jedes Interface automatisch.', 'EUI-64: MAC in der Mitte teilen, fffe einfügen, 7. Bit kippen.', 'Router brauchen ipv6 unicast-routing, sonst senden sie keine RAs.'],
+  traps: ['Kein Broadcast bei IPv6: Multicast (ff02::1 alle Knoten, ff02::2 alle Router).', 'Link-Local fe80::/10 hat jedes Interface automatisch.', 'EUI-64: MAC in der Mitte teilen, fffe einfügen, 7. Bit kippen.', 'Router brauchen eingeschaltetes IPv6-Forwarding, sonst senden sie keine RAs.'],
   phases: ['Router finden', 'Adresse prüfen', 'Nachbar finden'],
   packets: [
     P('pc', 'r', 'ICMPv6', 'Router Solicitation from 00:1a:2b:3c:4d:10', [E(MAC.pc, '33:33:00:00:00:02', '0x86DD (IPv6)'), IP6('fe80::21a:2bff:fe3c:4d10', 'ff02::2', '58 (ICMPv6)', { note: { dst: 'ff02::2: Multicast an alle Router im Link.' } }),
@@ -495,7 +495,7 @@ export const PROTOCOLS = [
   links: [['pc', 'sw'], ['sw', 'sw2', { kind: 'trunk', lb: 'Trunk' }], ['sw2', 'pc2']],
   lab: { pc: 'Verkauf 1' }, sub: { pc: '10.10.0.11 · VLAN 10' },
   cmds: [['Geräte-CLI', 'set interface eth1 mode trunk', 'Port als Trunk'], ['Geräte-CLI', 'set interface eth1 trunk allowed 10,20', 'Nur diese VLANs'], ['Linux', 'ip link add link eth0 name eth0.10 type vlan id 10', 'VLAN-Interface']],
-  traps: ['Die PC-Ports senden hier ungetaggt. Ein Voice-VLAN kann am selben Port getaggt laufen.', 'Native VLAN muss auf beiden Seiten gleich sein, sonst „native VLAN mismatch“.', 'ISL ist ein veraltetes herstellereigenes Verfahren. Heute: 802.1Q.', 'VLAN 1 und 1002 bis 1005 lassen sich nicht löschen.'],
+  traps: ['Die PC-Ports senden hier ungetaggt. Ein Voice-VLAN kann am selben Port getaggt laufen.', 'Native VLAN muss auf beiden Seiten gleich sein, sonst „native VLAN mismatch“.', 'ISL ist ein veraltetes herstellereigenes Verfahren. Heute: 802.1Q.', 'VLAN 1 ist ab Werk da und lässt sich nicht löschen.'],
   phases: ['Access', 'Trunk', 'Access'],
   packets: [
     P('pc', 'sw', 'Ethernet', 'Frame ohne Tag an Access-Port port1 (VLAN 10)', [E(MAC.pc, MAC.pc2), ...vlanPing()],
@@ -550,7 +550,7 @@ export const PROTOCOLS = [
   exam: ['AP1', 'AP2'],
   nodes: ['pc', 'sw', 'lsrv', 'r'], lab: { lsrv: 'DHCP-Server', pc: 'Neuer PC' }, sub: { pc: '0.0.0.0' },
   cmds: [['Windows', 'ipconfig /release · /renew', 'Neue Adresse holen'], ['Geräte-CLI', 'set interface eth0 dhcp-relay 192.168.1.5', 'DHCP-Relay über Router'], ['Geräte-CLI', 'show dhcp leases', 'Vergebene Adressen']],
-  traps: ['169.254.x.x (APIPA) heißt: kein DHCP-Server erreichbar.', 'Discover geht an 255.255.255.255, Router leiten das nicht weiter: dafür gibt es DHCP-Relay.', 'DHCP-Snooping schützt vor fremden DHCP-Servern.'],
+  traps: ['169.254.x.x (APIPA) heißt: Der PC hat keine Adresse bekommen. Prüfe Kabel, VLAN, Server und Relay.', 'Discover geht an 255.255.255.255, Router leiten das nicht weiter: dafür gibt es DHCP-Relay.', 'DHCP-Snooping schützt vor fremden DHCP-Servern.'],
   phases: ['Discover', 'Offer', 'Request', 'Ack'],
   packets: [
     P('pc', ['sw', 'lsrv', 'r'], 'DHCP', 'DHCP Discover - Transaction ID 0x3903f326', [E(MAC.pc, MAC.bc), IP('0.0.0.0', '255.255.255.255', 17, { df: false, note: { src: '0.0.0.0: Der Client hat noch keine Adresse.', dst: 'Broadcast: Er kennt den Server nicht.' } }), UDP(68, 67, { note: 'Port 67: DHCP-Server.' }),
@@ -594,11 +594,11 @@ export const PROTOCOLS = [
 /* ------------------------------ NAT ------------------------------ */
 { id: 'nat', name: 'NAT · PAT', full: 'Network Address Translation', cat: 'Adressen & Dienste', lesson: 'nat',
   desc: 'Private Adressen (RFC 1918) sind im Internet nicht routbar. Der Router tauscht beim Verlassen des LAN die Quell-IP gegen seine öffentliche Adresse. Bei PAT unterscheidet er die Verbindungen am Port.',
-  facts: [['Schicht', '3 (PAT auch 4)'], ['Privat', '10/8, 172.16/12, 192.168/16'], ['inside local', '192.168.1.10'], ['inside global', '203.0.113.2'], ['PAT', 'viele Hosts, eine IP (Overload)'], ['Standard', 'RFC 3022']],
+  facts: [['Schicht', '3 (PAT auch 4)'], ['Privat', '10/8, 172.16/12, 192.168/16'], ['inside local', '192.168.1.10'], ['inside global', '203.0.113.2'], ['PAT', 'viele Hosts, eine IP'], ['Standard', 'RFC 3022']],
   exam: ['AP1', 'AP2'],
   nodes: ['pc', 'sw', 'r', 'inet', 'web'], lab: { r: 'R1 (NAT)' }, sub: { r: 'außen 203.0.113.2' },
   cmds: [['Geräte-CLI', 'set nat source 192.168.1.0/24 masquerade', 'PAT'], ['Geräte-CLI', 'set nat inside eth0 · set nat outside eth1', 'Seiten festlegen'], ['Geräte-CLI', 'show nat translations', 'Tabelle prüfen']],
-  traps: ['inside local = private IP des Hosts, inside global = öffentliche IP nach NAT.', 'PAT (masquerade, overload) = viele interne Hosts teilen eine öffentliche IP über Ports.', 'Statisches NAT (1:1) für Server, die von außen erreichbar sein müssen.', 'Vergessene inside/outside-Zuordnungen sind der häufigste Fehler.'],
+  traps: ['inside local = private IP des Hosts, inside global = öffentliche IP nach NAT.', 'PAT (masquerade) = viele interne Hosts teilen eine öffentliche IP über Ports.', 'Statisches NAT (1:1) für Server, die von außen erreichbar sein müssen.', 'Vergessene inside/outside-Zuordnungen sind der häufigste Fehler.'],
   phases: ['Innen', 'Übersetzt', 'Zurück'],
   packets: [
     P('pc', 'r', 'TCP', '51000 → 443 [SYN] vor NAT', [E(MAC.pc, MAC.r), IP('192.168.1.10', '203.0.113.10', 6, { note: { src: 'inside local: private Adresse.' } }), TCP(51000, 443, 'SYN', 0, '–')],
@@ -618,7 +618,7 @@ export const PROTOCOLS = [
   exam: ['AP2'],
   nodes: ['r', 'sw', 'lsrv'], lab: { lsrv: 'NTP-Server' }, sub: { lsrv: '192.168.1.5 · Stratum 2' },
   cmds: [['Geräte-CLI', 'set ntp server 192.168.1.5', 'Zeitquelle'], ['Geräte-CLI', 'show ntp', 'Quellen und Stratum'], ['Windows', 'w32tm /query /status', '']],
-  traps: ['Stratum 16 = nicht synchronisiert.', 'ntp master macht einen Router selbst zur Quelle.', 'Für Logs zusätzlich service timestamps log datetime msec.'],
+  traps: ['Stratum 16 = nicht synchronisiert.', 'Ein synchrones Netzgerät kann die Zeit weitergeben, sein Stratum ist dann um eins höher.', 'Logs brauchen Zeitstempel mit Datum, sonst nützt die genaue Uhr nichts.'],
   phases: ['Anfrage', 'Antwort'],
   packets: [
     P('r', 'lsrv', 'NTP', 'NTP Version 4, client', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(53123, 123, { note: 'Port 123 des Zeitservers.' }),
@@ -695,7 +695,7 @@ export const PROTOCOLS = [
       { kind: 'reply', phase: 'Server', note: 'Erster Teil der Serverantwort. Bei 1500 Byte IP-MTU bleiben ohne TCP-Optionen 1460 Byte für Daten.' }),
     P('web', 'pc', 'TLSv1.3', 'Fortsetzung der verschlüsselten Handshake-Daten', [E(MAC.r, MAC.pc), IP('203.0.113.10', '192.168.1.10', 6, { ttl: 52 }), TCP(443, 52350, 'PSH, ACK', 1461, 518, { server: true }),
       A('TLS', 1380, [['Record-Daten', DOT, 'Erst nach TCP-Reassemblierung und Entschlüsselung sieht der Client das vollständige Zertifikat für www.example.com, CertificateVerify und Finished.']])],
-      { kind: 'reply', phase: 'Server', note: 'Die restlichen 1380 Byte vervollständigen den Serverflug. Das Zertifikat prüft der Client in der entschlüsselten Sicht.' }),
+      { kind: 'reply', phase: 'Server', note: 'Die restlichen 1380 Byte vervollständigen die Nachrichten des Servers. Das Zertifikat prüft der Client in der entschlüsselten Sicht.' }),
     P('pc', 'web', 'TLSv1.3', 'Change Cipher Spec, Finished', [E(MAC.pc, MAC.r), IP('192.168.1.10', '203.0.113.10', 6), TCP(52350, 443, 'PSH, ACK', 518, 2841), A('TLS', 80, [['Finished', DOT, 'Der Client bestätigt. Der Tunnel steht.', false, true]], 'Finished')],
       { kind: 'arp', phase: 'Fertig', note: 'Der Client hat die Identität des Servers geprüft und bestätigt den Handshake verschlüsselt.' }),
     P('pc', 'web', 'TLSv1.3', 'Application Data', [E(MAC.pc, MAC.r), IP('192.168.1.10', '203.0.113.10', 6), TCP(52350, 443, 'PSH, ACK', 598, 2841), A('TLS', 468, [['Inhalt', DOT, 'Darin steckt GET / HTTP/1.1, aber niemand auf dem Weg kann es lesen.', false, true]], 'Daten')],
@@ -708,7 +708,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['FTP', 'TCP 21 Steuerung, 20 / dynamisch Daten'], ['TFTP', 'UDP 69, ohne Login'], ['Sicher', 'SFTP (SSH, 22), FTPS (TLS)'], ['Modi', 'aktiv / passiv'], ['Standard', 'RFC 959, 1350']],
   exam: ['AP1'],
   nodes: ['pc', 'sw', 'lsrv'], lab: { lsrv: 'FTP-Server' },
-  cmds: [['Geräte-CLI', 'save config tftp://192.168.1.5/r1.cfg', 'Konfig sichern'], ['Geräte-CLI', 'install firmware ftp://192.168.1.5/fw.bin', 'Firmware laden'], ['Linux', 'curl -O ftp://192.168.1.5/fw.bin', '']],
+  cmds: [['Geräte-CLI', 'save config tftp://192.168.1.5/r1.cfg', 'Konfig sichern'], ['Echtes Gerät', 'install firmware ftp://192.168.1.5/fw.bin', 'Firmware laden'], ['Linux', 'curl -O ftp://192.168.1.5/fw.bin', '']],
   traps: ['FTP: Passwort im Klartext. In der Prüfung: unsicher.', 'TFTP: UDP, kein Login, kein Verzeichnislisting.', 'Passiv: Der Server nennt den Datenport, gut für Firewalls und NAT.'],
   phases: ['Login', 'Passiv', 'Datei'],
   packets: [
@@ -758,7 +758,7 @@ export const PROTOCOLS = [
   facts: [['Schicht', '7'], ['Transport', 'UDP'], ['Ports', '161 Abfragen, 162 Traps'], ['Versionen', 'v1, v2c (Community), v3 (Benutzer + Verschlüsselung)'], ['Nachrichten', 'Get, Set, GetBulk, Trap, Inform'], ['Standard', 'RFC 3411 ff.']],
   exam: ['AP2'],
   nodes: ['lsrv', 'sw', 'r'], lab: { lsrv: 'NMS (Monitoring)' },
-  cmds: [['Geräte-CLI', 'set snmp community FIRMA read-only', 'v2c, nur lesen'], ['Geräte-CLI', 'set snmp trap-host 192.168.1.5 version 2c FIRMA', 'Traps senden'], ['Linux', 'snmpget -v2c -c FIRMA 192.168.1.1 sysUpTime.0', '']],
+  cmds: [['Echtes Gerät', 'set snmp community FIRMA read-only', 'v2c, nur lesen'], ['Echtes Gerät', 'set snmp trap-host 192.168.1.5 version 2c FIRMA', 'Traps senden'], ['Linux', 'snmpget -v2c -c FIRMA 192.168.1.1 sysUpTime.0', '']],
   traps: ['Community-String in v1/v2c ist Klartext. Nur v3 verschlüsselt (authPriv).', 'Get vom Manager an Port 161, Trap vom Agent an Port 162.', 'Inform = Trap mit Bestätigung.'],
   phases: ['Abfrage', 'Antwort', 'Trap'],
   packets: [
@@ -778,7 +778,7 @@ export const PROTOCOLS = [
   exam: ['AP2'],
   nodes: ['r', 'sw', 'lsrv'], lab: { lsrv: 'Syslog-Server' },
   cmds: [['Geräte-CLI', 'set syslog server 192.168.1.5', 'Zentraler Server'], ['Geräte-CLI', 'set syslog server 192.168.1.5 level 4', 'Ab Stufe 4 senden'], ['Geräte-CLI', 'show log', 'Lokaler Puffer']],
-  traps: ['Merkspruch 0 bis 7: Every Awesome Computer Engineer Will Need Ice cream Daily (Emergency, Alert, Critical, Error, Warning, Notification, Informational, Debugging).', 'logging trap 4 sendet 0 bis 4.', 'terminal monitor zeigt Logs in SSH-Sitzungen.'],
+  traps: ['Merkspruch 0 bis 7: Every Awesome Computer Engineer Will Need Ice cream Daily (Emergency, Alert, Critical, Error, Warning, Notification, Informational, Debugging).', 'Eine eingestellte Stufe 4 heißt: gesendet wird 0 bis 4.', 'Jedes Ziel (Konsole, Puffer, Server) hat seine eigene Stufe.'],
   phases: ['Meldung'],
   packets: [
     P('r', 'lsrv', 'Syslog', 'LOCAL7.NOTICE: Interface eth1 changed state to down', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56002, 514, { note: 'Port 514: Syslog.' }),
@@ -786,7 +786,7 @@ export const PROTOCOLS = [
       { kind: 'bcast', phase: 'Meldung', note: 'Der Router meldet: Interface down. Der Server speichert die Meldung zentral.' }),
     P('r', 'lsrv', 'Syslog', 'LOCAL7.ERR: CPU time limit exceeded', [E(MAC.r, MAC.lsrv), IP('192.168.1.1', '192.168.1.5', 17), UDP(56002, 514),
       syslog(3, '2026-11-26T14:05:08.260Z', 'CPU time limit exceeded')],
-      { kind: 'bcast', phase: 'Meldung', note: 'Je kleiner die Zahl, desto ernster. Mit logging trap filterst du, was ankommt.' }),
+      { kind: 'bcast', phase: 'Meldung', note: 'Je kleiner die Zahl, desto ernster. Mit der Stufe beim Server filterst du, was ankommt.' }),
   ] },
 
 /* ------------------------------ OSPF ------------------------------ */
@@ -819,8 +819,8 @@ export const PROTOCOLS = [
         ['Router-LSA', '10.0.12.0/30 und 192.168.1.0/24', 'R1 bewirbt in dieser Version beide Netze als Stub-Links.', lsa]])],
       { phase: 'Datenbank', kind: 'reply', note: 'R2 installiert die letzte angeforderte LSA. Seine Request-Liste ist leer: LoadingDone führt lokal zu FULL.' }),
     P('r2', 'r', 'OSPF', 'Link State Acknowledgment', [E(MAC.r2, MAC.r), IP('10.0.12.2', '10.0.12.1', 89, { ttl: 1 }),
-      ospf(5, '2.2.2.2', [['Bestätigung', 'LSA-Header von 1.1.1.1', 'R1 kann diese LSA aus seiner Wiederholungsliste für R2 entfernen.', lsaHeader]])],
-      { phase: 'Bestätigung', kind: 'reply', note: 'Ein LSAck bestätigt den Empfang. Solche Bestätigungen gibt es auch zwischen bereits synchronisierten Nachbarn.' }),
+      ospf(5, '2.2.2.2', [['Bestätigung', 'LSA-Header von 1.1.1.1', 'R2 bestätigt genau die LSA, die er empfangen hat.', lsaHeader]])],
+      { phase: 'Bestätigung', kind: 'reply', note: 'Ein LSAck bestätigt empfangene LSAs. Bleibt er bei gefluteten Änderungen aus, schickt der Nachbar die LSA noch einmal.' }),
   ] },
 
 /* ------------------------------ WLAN ------------------------------ */
@@ -855,7 +855,7 @@ export const PROTOCOLS = [
   facts: [['Rollen', 'Supplicant, Authenticator, Auth-Server'], ['EAP', 'EAPOL zwischen Client und AP/Switch'], ['RADIUS', 'UDP 1812 Auth, 1813 Accounting'], ['TACACS+', 'TCP 49, trennt AAA'], ['Methoden', 'PEAP, EAP-TLS'], ['Standard', 'IEEE 802.1X, RFC 2865']],
   exam: ['AP2'],
   nodes: ['lap', 'ap', 'sw', 'lsrv'], lab: { lsrv: 'RADIUS-Server' }, sub: { lsrv: '192.168.1.5 (NPS)' },
-  cmds: [['Geräte-CLI', 'set radius server 192.168.1.20 secret …', 'AAA'], ['Geräte-CLI', 'set dot1x enable', '802.1X am Switch'], ['Geräte-CLI', 'set interface port3 dot1x auto', 'Pro Port']],
+  cmds: [['Echtes Gerät', 'set radius server 192.168.1.20 secret …', 'AAA'], ['Echtes Gerät', 'set dot1x enable', '802.1X am Switch'], ['Echtes Gerät', 'set interface port3 dot1x auto', 'Pro Port']],
   traps: ['AAA = Authentication, Authorization, Accounting.', 'Beim klassischen RADIUS sind viele Attribute offen lesbar. TACACS+ schützt üblicherweise den Body durch Verschleierung, der Header bleibt lesbar.', 'RADIUS = UDP, TACACS+ = TCP 49.', 'Bis zur Anmeldung lässt der Port nur EAPOL durch.'],
   phases: ['Identität', 'RADIUS', 'Ergebnis'],
   packets: [
@@ -940,7 +940,7 @@ export const TRIES = {
   ntp: [['Aus welchem Paket kann R1 seine eigene Stratum-Stufe ableiten?', 2, 'Server Stratum 2, also wird R1 Stratum 3.']],
   tcp: [['Ab welchem Paket steht die Verbindung?', 3, 'Nach dem dritten Schritt des Handshakes (ACK).'], ['Welches Paket bestätigt 420 Byte Daten?', 5, 'ACK 421: das nächste erwartete Byte.']],
   http: [['Welches Paket enthält den Host-Header?', 6, 'Die GET-Anfrage.']],
-  tls: [['Wo ist der Servername noch lesbar?', 1, 'SNI im Client Hello.'], ['Welches Segment vervollständigt den Serverflug?', 3, 'Die zweite Portion endet nach insgesamt 2840 Byte.']],
+  tls: [['Wo ist der Servername noch lesbar?', 1, 'SNI im Client Hello.'], ['Welches Segment vervollständigt die Antwort des Servers?', 3, 'Die zweite Portion endet nach insgesamt 2840 Byte.']],
   ftp: [['In welchem Paket steht das Passwort im Klartext?', 4, 'PASS Sommer2026!']],
   mail: [['Welches Paket holt eine Mail ab, statt sie zu senden?', 17, 'IMAP FETCH über TLS (993).']],
   ssh: [['Welches Paket wäre für einen Angreifer am wertvollsten?', 4, 'Telnet: Passwort lesbar.']],

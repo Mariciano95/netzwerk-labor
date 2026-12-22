@@ -47,6 +47,7 @@ import {
   validateTopologyJSON,
 } from './topology.js';
 import { buildFailureDiagnoses } from './tools.js';
+import { negotiateLink } from './link-config.js';
 import type {
   AclRuleSpec,
   AclWithHits,
@@ -106,6 +107,10 @@ import type {
   VrrpGroupConfig,
   VrrpGroupStatus,
   LldpNeighbor,
+  DeviceLogEntry,
+  NtpSource,
+  PortErrorCounters,
+  SnoopBinding,
 } from './types.js';
 
 const DEFAULT_LINK_LATENCY_MS = 12;
@@ -178,6 +183,8 @@ interface Ipv4Payload {
   srcPort?: number;
   dstPort?: number;
   natTranslated?: string;
+  /** IPv4 Identification: set by the sender, unchanged on every hop. */
+  ident?: number;
   icmp?: IcmpPayload;
   dhcp?: DhcpPayload;
   dns?: DnsPayload;
@@ -375,7 +382,15 @@ type ScheduledItem =
       kind: 'trace-timeout';
       sessionId: string;
       hop: number;
+    }
+  | {
+      timeMs: number;
+      seq: number;
+      kind: 'vrrp-timer';
     };
+
+/** Syslog severities 0 to 7 (RFC 5424). */
+const SYSLOG_LEVELS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
 
 function emptyTopology(): TopologyJSON {
   return {
@@ -599,9 +614,14 @@ function stpPathCost(speedMbps: number, activeMemberCount = 1): number {
   return base;
 }
 
-function selectLagMember(activeMembers: string[], srcMac: string, dstMac: string): string {
+/** Pick the bundle member for a flow; the hash input follows "set lag hash" (default: both MACs). */
+function selectLagMember(activeMembers: string[], frame: WireFrame, hashMode = 'src-dst-mac'): string {
   if (activeMembers.length <= 1) return activeMembers[0];
-  const key = `${srcMac}|${dstMac}`;
+  const ip = frame.ipv4 ?? frame.ipv6;
+  const byIp = hashMode.endsWith('ip') && ip !== undefined;
+  const src = byIp ? ip.srcIp : frame.srcMac;
+  const dst = byIp ? ip.dstIp : frame.dstMac;
+  const key = hashMode.startsWith('src-dst') ? `${src}|${dst}` : hashMode.startsWith('dst') ? dst : src;
   let h = 2166136261;
   for (let i = 0; i < key.length; i++) {
     h ^= key.charCodeAt(i);
@@ -772,10 +792,21 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   let dnsTxCounter = 3000;
   let ephemeralPortCounter = 49152;
   let natPortCounter = 10000;
-  // VRRP: current master per group and network ("<group>|<network>/<mask>" -> deviceId)
-  const vrrpMasters = new Map<string, string>();
+  let ipIdentCounter = 0;
+  // VRRP roles per member "<deviceId>|<ifaceId>|<group>"
+  const vrrpMasters = new Set<string>();
+  const vrrpBackups = new Set<string>();
+  // Backups that lost their master: when the Master Down Interval ends
+  const vrrpDownAt = new Map<string, number>();
   // Port security: dynamically learned (non-sticky) secure MACs per "<deviceId>|<ifaceId>"
   const portSecurityDynamic = new Map<string, Set<string>>();
+  // DHCP snooping: bindings per switch and MAC, plus the port a client asked on
+  const snoopBindings = new Map<string, Map<string, SnoopBinding>>();
+  const snoopPending = new Map<string, string>();
+  // Local syslog buffer, last known link state and duplex error counters per port
+  const deviceLogs = new Map<string, DeviceLogEntry[]>();
+  const linkStates = new Map<string, boolean>();
+  const portErrors = new Map<string, PortErrorCounters>();
 
   const queue = new EventQueue<ScheduledItem>();
   const eventLog: SimEvent[] = [];
@@ -826,6 +857,19 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     hops: PacketHopRecord[];
   }
 
+  interface ProtectionState {
+    ipIdentCounter: number;
+    vrrpMasters: string[];
+    vrrpBackups: string[];
+    vrrpDownAt: Array<[string, number]>;
+    portSecurityDynamic: Array<[string, string[]]>;
+    snoopBindings: Array<[string, Array<[string, SnoopBinding]>]>;
+    snoopPending: Array<[string, string]>;
+    deviceLogs: Array<[string, DeviceLogEntry[]]>;
+    linkStates: Array<[string, boolean]>;
+    portErrors: Array<[string, PortErrorCounters]>;
+  }
+
   interface StateSnapshot {
     id: string;
     label: string;
@@ -847,6 +891,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       natPortCounter: number;
       lastOspfSnapshot: string;
     };
+    protection: ProtectionState;
     queueItems: ScheduledItem[];
     eventLog: SimEvent[];
     arpTables: Array<[string, Array<[string, ArpEntry]>]>;
@@ -1004,6 +1049,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         natPortCounter,
         lastOspfSnapshot,
       },
+      protection: cloneJson({
+        ipIdentCounter,
+        vrrpMasters: [...vrrpMasters],
+        vrrpBackups: [...vrrpBackups],
+        vrrpDownAt: [...vrrpDownAt],
+        portSecurityDynamic: [...portSecurityDynamic].map(([k, set]): [string, string[]] => [k, [...set]]),
+        snoopBindings: [...snoopBindings].map(([k, m]): [string, Array<[string, SnoopBinding]>] => [k, [...m]]),
+        snoopPending: [...snoopPending],
+        deviceLogs: [...deviceLogs],
+        linkStates: [...linkStates],
+        portErrors: [...portErrors],
+      }),
       queueItems: cloneJson(queue.toArray()),
       eventLog: cloneJson(eventLog),
       arpTables: Array.from(arpTables.entries()).map(([k, m]) => [
@@ -1132,6 +1189,19 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     for (const ev of cloneJson(snap.eventLog)) {
       eventLog.push(ev);
     }
+
+    clearProtectionState();
+    const prot = cloneJson(snap.protection);
+    ipIdentCounter = prot.ipIdentCounter;
+    for (const k of prot.vrrpMasters) vrrpMasters.add(k);
+    for (const k of prot.vrrpBackups) vrrpBackups.add(k);
+    for (const [k, v] of prot.vrrpDownAt) vrrpDownAt.set(k, v);
+    for (const [k, v] of prot.portSecurityDynamic) portSecurityDynamic.set(k, new Set(v));
+    for (const [k, v] of prot.snoopBindings) snoopBindings.set(k, new Map(v));
+    for (const [k, v] of prot.snoopPending) snoopPending.set(k, v);
+    for (const [k, v] of prot.deviceLogs) deviceLogs.set(k, v);
+    for (const [k, v] of prot.linkStates) linkStates.set(k, v);
+    for (const [k, v] of prot.portErrors) portErrors.set(k, v);
 
     arpTables.clear();
     for (const [k, entries] of snap.arpTables) {
@@ -1348,7 +1418,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (!isDataLinkFlagsUp(link)) return false;
     return (
       isDevicePowered(getDeviceRef(link.a.deviceId)) &&
-      isDevicePowered(getDeviceRef(link.b.deviceId))
+      isDevicePowered(getDeviceRef(link.b.deviceId)) &&
+      negotiated(link).up
+    );
+  }
+
+  function negotiated(link: LinkSpec): ReturnType<typeof negotiateLink> {
+    const devA = getDeviceRef(link.a.deviceId);
+    const devB = getDeviceRef(link.b.deviceId);
+    return negotiateLink(
+      devA && getInterfaceRef(devA, link.a.ifaceId),
+      devB && getInterfaceRef(devB, link.b.ifaceId),
+      link.speedMbps
     );
   }
 
@@ -1487,11 +1568,23 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     // so loading a TopologyJSON never mutates its serialized fields unexpectedly.
   }
 
+  function clearProtectionState(): void {
+    ipIdentCounter = 0;
+    vrrpMasters.clear();
+    vrrpBackups.clear();
+    vrrpDownAt.clear();
+    portSecurityDynamic.clear();
+    snoopBindings.clear();
+    snoopPending.clear();
+    deviceLogs.clear();
+    linkStates.clear();
+    portErrors.clear();
+  }
+
   function clearRuntimeState(): void {
     timeMs = 0;
     queue.clear();
-    vrrpMasters.clear();
-    portSecurityDynamic.clear();
+    clearProtectionState();
     arpTables.clear();
     ipv6Neighbors.clear();
     macTables.clear();
@@ -1584,7 +1677,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       // Members must match in speed and switchport settings; deviating ports are suspended.
       const signature = (u: RawLocalLag['upMembers'][number]) =>
         [
-          u.link.speedMbps ?? 1000,
+          negotiated(u.link).speedMbps,
           u.iface.switchportMode ?? 'access',
           u.iface.accessVlan ?? 1,
           u.iface.nativeVlan ?? 1,
@@ -1615,6 +1708,19 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     for (const dev of topology.devices) {
       if (!isSwitchDevice(dev)) continue;
       rawByDev.set(dev.id, collectLocalLags(dev));
+    }
+    // A cable carries traffic only if neither end has suspended it, so both sides agree on the bundle
+    const suspendedPorts = new Set<string>();
+    for (const [devId, groups] of rawByDev) {
+      for (const raw of groups.values()) for (const id of raw.suspended) suspendedPorts.add(`${devId}|${id}`);
+    }
+    for (const groups of rawByDev.values()) {
+      for (const raw of groups.values()) {
+        const lost = raw.upMembers.filter((u) => suspendedPorts.has(`${u.peerDevice!.id}|${u.peerIface!.id}`));
+        if (lost.length === raw.upMembers.length) continue;
+        raw.upMembers = raw.upMembers.filter((u) => !lost.includes(u));
+        raw.suspended.push(...lost.map((u) => u.iface.id));
+      }
     }
 
     const out = new Map<string, LagGroupInfo[]>();
@@ -1680,7 +1786,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         if (ok) {
           const activeMembers = raw.upMembers.map((u) => u.iface.id);
           const speedMbps = raw.upMembers.reduce(
-            (sum, u) => sum + (u.link.speedMbps ?? 1000),
+            (sum, u) => sum + (negotiated(u.link).speedMbps),
             0
           );
           groups.push({
@@ -1788,7 +1894,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           logicalPorts.set(iface.id, {
             deviceId: dev.id,
             logicalPort: iface.id,
-            cost: stpPathCost(conn.link.speedMbps ?? 1000, 1),
+            cost: stpPathCost(negotiated(conn.link).speedMbps, 1),
             isLag: false,
             physIf: iface,
           });
@@ -2079,7 +2185,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       for (const iface of sw.dev.interfaces) {
         if (isLogicalInterface(iface)) continue;
         const conn = getLinkForPort(sw.dev.id, iface.id);
-        const fallbackCost = stpPathCost(conn?.link.speedMbps ?? 1000, 1);
+        const fallbackCost = stpPathCost(conn ? negotiated(conn.link).speedMbps : 1000, 1);
 
         if (iface.channelGroup !== undefined) {
           const logName = `lag${iface.channelGroup}`;
@@ -2195,58 +2301,111 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   }
 
   interface VrrpCandidate {
+    key: string;
     dev: DeviceSpec;
     iface: InterfaceSpec;
     cfg: VrrpGroupConfig;
-    /** Effective priority: 255 for the address owner (RFC 5798 §5.2.4). */
+    /** Effective priority: 255 for the address owner (RFC 9568 §5.2.4). */
     priority: number;
   }
 
-  function vrrpKey(cfg: VrrpGroupConfig, iface: InterfaceSpec): string | null {
-    if (!iface.ip || !iface.mask) return null;
-    return `${cfg.group}|${networkAddress(iface.ip, iface.mask)}/${iface.mask}`;
-  }
-
-  function vrrpCandidatesByKey(): Map<string, VrrpCandidate[]> {
-    const byKey = new Map<string, VrrpCandidate[]>();
+  /** Active routers per group, split by broadcast domain: only routers that hear each other elect one master. */
+  function vrrpSegments(): VrrpCandidate[][] {
+    const byNet = new Map<string, VrrpCandidate[]>();
     for (const dev of topology.devices) {
       if (!isL3RouterDevice(dev) || !isDevicePowered(dev)) continue;
       for (const cfg of dev.ext?.vrrp ?? []) {
         const iface = dev.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
-        if (!iface || !isInterfaceOperational(dev, iface)) continue;
-        const key = vrrpKey(cfg, iface);
-        if (!key || !isInSubnet(cfg.vip, iface.ip!, iface.mask!)) continue;
-        const priority = iface.ip === cfg.vip ? 255 : cfg.priority;
-        const list = byKey.get(key) ?? [];
-        list.push({ dev, iface, cfg, priority });
-        byKey.set(key, list);
+        if (!iface?.ip || !iface.mask || !isInterfaceOperational(dev, iface)) continue;
+        if (!isInSubnet(cfg.vip, iface.ip, iface.mask)) continue;
+        const net = `${cfg.group}|${networkAddress(iface.ip, iface.mask)}/${iface.mask}`;
+        const list = byNet.get(net) ?? [];
+        list.push({
+          key: `${dev.id}|${iface.id}|${cfg.group}`,
+          dev,
+          iface,
+          cfg,
+          priority: iface.ip === cfg.vip ? 255 : cfg.priority,
+        });
+        byNet.set(net, list);
       }
     }
-    return byKey;
+    const segments: VrrpCandidate[][] = [];
+    for (const list of byNet.values()) {
+      const open = new Set(list);
+      for (const first of list) {
+        if (!open.delete(first)) continue;
+        const segment = [first];
+        for (const c of segment) {
+          const heard = new Set(discoverL2Neighbors(c.dev, c.iface).map((n) => `${n.device.id}|${n.iface.id}`));
+          for (const other of Array.from(open)) {
+            if (!heard.has(`${other.dev.id}|${other.iface.id}`)) continue;
+            open.delete(other);
+            segment.push(other);
+          }
+        }
+        segments.push(segment);
+      }
+    }
+    return segments;
   }
 
-  function vrrpBetter(a: VrrpCandidate, b: VrrpCandidate): boolean {
-    if (a.priority !== b.priority) return a.priority > b.priority;
-    return ipToInt(a.iface.ip!) > ipToInt(b.iface.ip!);
+  function vrrpBest(list: VrrpCandidate[]): VrrpCandidate {
+    return list.reduce((best, c) =>
+      c.priority > best.priority || (c.priority === best.priority && ipToInt(c.iface.ip!) > ipToInt(best.iface.ip!)) ? c : best
+    );
+  }
+
+  /** Backups wait this long without Advertisements: 3 × 1 s plus Skew Time (RFC 9568 §6.1). */
+  function vrrpMasterDownMs(priority: number): number {
+    return 3000 + Math.round(((256 - priority) / 256) * 1000);
   }
 
   /** Re-run the VRRP election; a new master announces itself with a gratuitous ARP. */
   function recomputeVrrp(emitEvents: boolean): void {
-    const byKey = vrrpCandidatesByKey();
-    for (const key of Array.from(vrrpMasters.keys())) {
-      if (!byKey.has(key)) vrrpMasters.delete(key);
+    const segments = vrrpSegments();
+    const active = new Set(segments.flat().map((c) => c.key));
+    for (const store of [vrrpMasters, vrrpBackups, vrrpDownAt]) {
+      for (const key of Array.from(store.keys())) if (!active.has(key)) store.delete(key);
     }
-    for (const [key, cands] of byKey.entries()) {
-      let best = cands[0];
-      for (const c of cands) if (vrrpBetter(c, best)) best = c;
-      const currentId = vrrpMasters.get(key);
-      const current = cands.find((c) => c.dev.id === currentId);
-      let next = best;
-      // Without preemption a running master keeps its role (the owner with 255 always preempts)
-      if (current && current !== best && !best.cfg.preempt && best.priority !== 255) next = current;
-      if (next.dev.id === currentId) continue;
-      vrrpMasters.set(key, next.dev.id);
-      if (!emitEvents) continue;
+    for (const segment of segments) {
+      const masters = segment.filter((c) => vrrpMasters.has(c.key));
+      let next: VrrpCandidate | undefined;
+      if (masters.length > 0) {
+        // A running master keeps its role on a tie; only a higher priority with preemption replaces it
+        const current = vrrpBest(masters);
+        const challengers = segment.filter((c) => c.priority > current.priority && (c.cfg.preempt || c.priority === 255));
+        next = challengers.length ? vrrpBest(challengers) : current;
+      } else if (segment.some((c) => vrrpBackups.has(c.key))) {
+        const due = segment.filter((c) => (vrrpDownAt.get(c.key) ?? Infinity) <= timeMs);
+        if (due.length) next = vrrpBest(due);
+      } else {
+        next = vrrpBest(segment);
+      }
+      if (!next) {
+        // Master gone: every backup waits for its Master Down Interval first
+        for (const c of segment) {
+          vrrpBackups.add(c.key);
+          if (vrrpDownAt.has(c.key)) continue;
+          const dueMs = timeMs + vrrpMasterDownMs(c.priority);
+          vrrpDownAt.set(c.key, dueMs);
+          scheduleItem({ timeMs: dueMs, kind: 'vrrp-timer' });
+        }
+        continue;
+      }
+      const isNew = !vrrpMasters.has(next.key);
+      for (const c of segment) {
+        vrrpDownAt.delete(c.key);
+        if (c === next) {
+          vrrpMasters.add(c.key);
+          vrrpBackups.delete(c.key);
+        } else {
+          vrrpMasters.delete(c.key);
+          vrrpBackups.add(c.key);
+        }
+      }
+      if (!isNew || !emitEvents) continue;
+      logDevice(next.dev, 5, 'VRRP', `Gruppe ${next.cfg.group}: Master für ${next.cfg.vip}`);
       const vmac = vrrpVirtualMac(next.cfg.group);
       const garp: WireFrame = {
         id: nextPacketId(),
@@ -2275,10 +2434,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const out: Array<VrrpGroupConfig & { virtualMac: string }> = [];
     for (const cfg of device.ext?.vrrp ?? []) {
       const ifc = device.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
-      if (!ifc || (iface && ifc.id !== iface.id && iface.parentId === undefined)) continue;
-      if (iface && iface.parentId !== undefined && ifc.id !== iface.id) continue;
-      const key = vrrpKey(cfg, ifc);
-      if (key && vrrpMasters.get(key) === device.id) out.push({ ...cfg, virtualMac: vrrpVirtualMac(cfg.group) });
+      if (!ifc || (iface && ifc.id !== iface.id)) continue;
+      if (vrrpMasters.has(`${device.id}|${ifc.id}|${cfg.group}`)) out.push({ ...cfg, virtualMac: vrrpVirtualMac(cfg.group) });
     }
     return out;
   }
@@ -2286,22 +2443,164 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   function getVrrpStatus(deviceId: string): VrrpGroupStatus[] {
     const dev = getDeviceRef(deviceId);
     if (!dev) return [];
-    const byKey = vrrpCandidatesByKey();
+    const segments = vrrpSegments();
     return (dev.ext?.vrrp ?? []).map((cfg) => {
-      const ifc = dev.interfaces.find((i) => i.name === cfg.iface || i.id === cfg.iface);
-      const key = ifc ? vrrpKey(cfg, ifc) : null;
-      const masterId = key ? vrrpMasters.get(key) : undefined;
-      const master = masterId ? getDeviceRef(masterId) : undefined;
-      const masterCand = key ? byKey.get(key)?.find((c) => c.dev.id === masterId) : undefined;
-      const active = Boolean(key && byKey.get(key)?.some((c) => c.dev.id === dev.id));
+      const segment = segments.find((seg) => seg.some((c) => c.dev.id === dev.id && c.cfg.group === cfg.group));
+      const own = segment?.find((c) => c.dev.id === dev.id);
+      const master = segment?.find((c) => vrrpMasters.has(c.key));
       return {
         ...cfg,
-        state: !active ? 'init' : masterId === dev.id ? 'master' : 'backup',
-        ...(master ? { masterDeviceId: master.id, masterName: master.name } : {}),
-        ...(masterCand?.iface.ip ? { masterIp: masterCand.iface.ip } : {}),
+        state: !own ? 'init' : master === own ? 'master' : 'backup',
+        ...(master ? { masterDeviceId: master.dev.id, masterName: master.dev.name, masterIp: master.iface.ip! } : {}),
         virtualMac: vrrpVirtualMac(cfg.group),
       };
     });
+  }
+
+  /* ---- Local syslog buffer ---- */
+
+  function logDevice(dev: DeviceSpec, level: number, facility: string, text: string): void {
+    const list = deviceLogs.get(dev.id) ?? [];
+    list.push({ timeMs, level, facility, text });
+    if (list.length > 200) list.shift();
+    deviceLogs.set(dev.id, list);
+    const consoleLevel = dev.ext?.syslog?.consoleLevel;
+    if (consoleLevel !== undefined && level <= consoleLevel) {
+      emitCliOutput(dev.id, [`${facility} ${SYSLOG_LEVELS[level]}: ${text}`]);
+    }
+  }
+
+  /** Compare every port with its last known state and log real up/down changes. */
+  function logLinkChanges(): void {
+    const seen = new Set<string>();
+    for (const dev of topology.devices) {
+      if (!isDevicePowered(dev)) continue;
+      for (const iface of dev.interfaces) {
+        if (isLogicalInterface(iface) || iface.media === 'console') continue;
+        const key = `${dev.id}|${iface.id}`;
+        seen.add(key);
+        const up = isInterfaceOperational(dev, iface);
+        const before = linkStates.get(key);
+        linkStates.set(key, up);
+        if (up && !before) logDevice(dev, 5, 'LINK', `${iface.name} up`);
+        else if (!up && before) logDevice(dev, 3, 'LINK', `${iface.name} down`);
+      }
+    }
+    for (const key of Array.from(linkStates.keys())) if (!seen.has(key)) linkStates.delete(key);
+  }
+
+  /* ---- NTP: a server counts only when it exists and a path leads there ---- */
+
+  function pathEndsAt(from: DeviceSpec, ip: string): DeviceSpec | null {
+    let dev = from;
+    for (let hop = 0; hop < 32; hop++) {
+      if (dev.interfaces.some((i) => i.ip === ip && isInterfaceOperational(dev, i))) return dev;
+      if (dev !== from && !isL3RouterDevice(dev)) return null;
+      const route = lookupRoute(dev, ip);
+      const next = route && discoverL2Neighbors(dev, route.outIface).find((n) => n.iface.ip === route.nextHopIp);
+      if (!next) return null;
+      dev = next.device;
+    }
+    return null;
+  }
+
+  /** Stratum a device offers to others; undefined = it serves no time. */
+  function ntpStratum(dev: DeviceSpec, visited: string[] = []): number | undefined {
+    if (dev.type === 'server' || dev.type === 'cloud') return 1;
+    if (visited.includes(dev.id)) return undefined;
+    const levels = ntpSources(dev, [...visited, dev.id]).flatMap((s) => (s.stratum !== undefined ? [s.stratum] : []));
+    return levels.length ? Math.min(...levels) + 1 : undefined;
+  }
+
+  function ntpSources(dev: DeviceSpec, visited: string[] = [dev.id]): NtpSource[] {
+    return (dev.ext?.ntpServers ?? []).map((ip) => {
+      const server = pathEndsAt(dev, ip);
+      const stratum = server && server !== dev ? ntpStratum(server, visited) : undefined;
+      return { ip, reachable: server !== null, ...(stratum !== undefined ? { stratum } : {}) };
+    });
+  }
+
+  /* ---- DHCP snooping and ARP inspection on switch ingress ---- */
+
+  /** VLAN of a frame arriving on a switch port, or null if the port would drop it anyway. */
+  function ingressVlan(iface: InterfaceSpec, frame: WireFrame): number | null {
+    if (getSwitchportMode(iface) === 'access') return frame.tagged === true ? null : getAccessVlan(iface);
+    const vlan = frame.tagged === true && frame.vlanId !== undefined ? frame.vlanId : getNativeVlan(iface);
+    return isVlanAllowedOnPort(iface, vlan) ? vlan : null;
+  }
+
+  function getSnoopBindings(deviceId: string): SnoopBinding[] {
+    const map = snoopBindings.get(deviceId);
+    if (!map) return [];
+    for (const [mac, b] of map) if (timeMs >= b.expiresAtMs) map.delete(mac);
+    return Array.from(map.values());
+  }
+
+  /** Port security, DHCP snooping and ARP inspection: true = the switch may process the frame. */
+  function passesPortProtection(dev: DeviceSpec, iface: InterfaceSpec, frame: WireFrame): boolean {
+    if (!isSwitchDevice(dev) || iface.ip || iface.ipv6 || iface.raPrefix) return true;
+    const summary = summarizeFrame(frame);
+    if (!checkPortSecurity(dev, iface, frame, summary)) return false;
+    const vlan = ingressVlan(iface, frame);
+    if (vlan === null) return true;
+
+    const dhcp = frame.ipv4?.dhcp;
+    const snooping = dev.ext?.dhcpSnooping;
+    if (dhcp && snooping?.enabled && snooping.vlans.includes(vlan)) {
+      const mac = dhcp.clientMac.toLowerCase();
+      const pendingKey = `${dev.id}|${mac}`;
+      const fromServer = dhcp.msgType === 'offer' || dhcp.msgType === 'ack';
+      if (!iface.ext?.dhcpSnoopingTrust) {
+        if (fromServer) {
+          logDevice(dev, 4, 'SNOOPING', `DHCP ${dhcp.msgType} an ${iface.name} verworfen (nicht trusted)`);
+          emitDecision(
+            dev.id,
+            'dropped',
+            'DHCP',
+            `DHCP Snooping: ${dhcp.msgType} verworfen`,
+            `${dev.name}:${iface.name} ist nicht vertraut (untrusted). Antworten eines DHCP-Servers sind dort in VLAN ${vlan} nicht erlaubt — Frame verworfen`,
+            summary
+          );
+          return false;
+        }
+        snoopPending.set(pendingKey, iface.id);
+      } else if (dhcp.msgType === 'ack' && dhcp.offeredIp && snoopPending.has(pendingKey)) {
+        const map = snoopBindings.get(dev.id) ?? new Map<string, SnoopBinding>();
+        map.set(mac, {
+          mac,
+          ip: dhcp.offeredIp,
+          vlan,
+          ifaceId: snoopPending.get(pendingKey)!,
+          expiresAtMs: timeMs + (dhcp.leaseTimeSec ?? 3600) * 1000,
+        });
+        snoopBindings.set(dev.id, map);
+        snoopPending.delete(pendingKey);
+      }
+    }
+
+    const inspection = dev.ext?.arpInspection;
+    if (frame.arp && inspection?.vlans.includes(vlan) && !iface.ext?.arpInspectionTrust) {
+      const { senderIp } = frame.arp;
+      const senderMac = frame.arp.senderMac.toLowerCase();
+      const known =
+        inspection.static.some((e) => e.ip === senderIp && e.mac.toLowerCase() === senderMac && (e.vlan ?? vlan) === vlan) ||
+        getSnoopBindings(dev.id).some(
+          (b) => b.ip === senderIp && b.mac === senderMac && b.vlan === vlan && b.ifaceId === iface.id
+        );
+      if (!known) {
+        logDevice(dev, 4, 'ARP', `ARP an ${iface.name} verworfen: ${senderIp} gehört nicht zu ${senderMac}`);
+        emitDecision(
+          dev.id,
+          'dropped',
+          'ARP',
+          `ARP Inspection: ${senderIp} verworfen`,
+          `${dev.name}:${iface.name} meldet per ARP ${senderIp} = ${senderMac}. Dieses Paar steht für VLAN ${vlan} weder in der Snooping-Tabelle noch als statischer Eintrag — Frame verworfen`,
+          summary
+        );
+        return false;
+      }
+    }
+    return true;
   }
 
   function lldpCapable(dev: DeviceSpec): boolean {
@@ -2360,6 +2659,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         label: `${iface.name} gesperrt`,
       }
     );
+    logDevice(dev, 3, reason === 'bpdu-guard' ? 'STP' : 'SECURITY', `${iface.name} gesperrt`);
     emitCliOutput(dev.id, [`%${reason === 'bpdu-guard' ? 'BPDU-GUARD' : 'PORT-SECURITY'}: ${iface.name} gesperrt. Freigabe mit "set interface ${iface.name} up".`]);
   }
 
@@ -2403,6 +2703,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       return true;
     }
     ps.violations = (ps.violations ?? 0) + 1;
+    if (ps.violation === 'restrict') logDevice(dev, 4, 'SECURITY', `${iface.name}: ${mac} verworfen (Port Security)`);
     if (ps.violation === 'shutdown') {
       lockPort(dev, iface, 'port-security', `Port Security auf ${dev.name}:${iface.name}: unbekannte MAC ${mac}, erlaubt sind ${ps.max}. Port gesperrt.`);
       recomputeL2Topology(true);
@@ -2479,6 +2780,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
 
     ensureIpv6LinkLocals();
+    logLinkChanges();
     recomputeOspf(emitEvents, forceEmitOnLoad);
     recomputeVrrp(emitEvents);
   }
@@ -2542,7 +2844,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const peerDev = getDeviceRef(conn.peerDeviceId);
       const peerIf = peerDev ? getInterfaceRef(peerDev, conn.peerIfaceId) : undefined;
       if (!peerDev || !peerIf || !peerIf.up) return;
-      const speed = Math.min(curMinSpeed, conn.link.speedMbps ?? 1000);
+      const speed = Math.min(curMinSpeed, negotiated(conn.link).speedMbps);
       const key = `${peerDev.id}|${peerIf.id}|${tagged ? vlanId ?? 0 : -1}`;
       if (visited.has(key)) return;
       visited.add(key);
@@ -2713,11 +3015,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   function getInterfaceSpeedMbps(dev: DeviceSpec, iface: InterfaceSpec): number {
     if (iface.parentId) {
       const conn = getLinkForPort(dev.id, iface.parentId);
-      return conn?.link.speedMbps ?? 1000;
+      return conn ? negotiated(conn.link).speedMbps : 1000;
     }
     if (iface.isSvi) return 1000;
     const conn = getLinkForPort(dev.id, iface.id);
-    return conn?.link.speedMbps ?? 1000;
+    return conn ? negotiated(conn.link).speedMbps : 1000;
   }
 
   function recomputeOspf(emitEvents: boolean, forceEmitOnLoad = false): void {
@@ -2832,25 +3134,26 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     // Collect advertised IPv4 & IPv6 stub subnets per OSPF router
     const advertisedV4 = new Map<
       string,
-      Array<{ dst: string; mask: string; prefix: number; stubCost: number }>
+      Array<{ dst: string; mask: string; prefix: number; stubCost: number; area: number }>
     >();
     const advertisedV6 = new Map<
       string,
-      Array<{ dst: string; prefix: number; stubCost: number }>
+      Array<{ dst: string; prefix: number; stubCost: number; area: number }>
     >();
 
     for (const dev of ospfDevs) {
-      const v4List: Array<{ dst: string; mask: string; prefix: number; stubCost: number }> = [];
-      const v6List: Array<{ dst: string; prefix: number; stubCost: number }> = [];
+      const v4List: Array<{ dst: string; mask: string; prefix: number; stubCost: number; area: number }> = [];
+      const v6List: Array<{ dst: string; prefix: number; stubCost: number; area: number }> = [];
       for (const iface of dev.interfaces) {
         const area = getOspfInterfaceArea(dev, iface);
         if (area === null || !iface.ip || !iface.mask) continue;
-        const stubCost = ospfLinkCost(getInterfaceSpeedMbps(dev, iface));
+        const stubCost = ospfLinkCost(getInterfaceSpeedMbps(dev, iface), dev.ext?.ospfRefBwMbps);
         v4List.push({
           dst: networkAddress(iface.ip, iface.mask),
           mask: iface.mask,
           prefix: maskToPrefix(iface.mask),
           stubCost,
+          area,
         });
         if (iface.ipv6) {
           const p6 = parseIpv6Cidr(iface.ipv6);
@@ -2859,6 +3162,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
               dst: `${p6.network}/${p6.prefix}`,
               prefix: p6.prefix,
               stubCost,
+              area,
             });
           }
         }
@@ -2867,9 +3171,24 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       advertisedV6.set(dev.id, v6List);
     }
 
-    // Deterministic Dijkstra SPF from each OSPF router
+    const areasOf = (dev: DeviceSpec): Set<number> => {
+      const areas = new Set<number>();
+      for (const iface of dev.interfaces) {
+        const area = getOspfInterfaceArea(dev, iface);
+        if (area !== null) areas.add(area);
+      }
+      return areas;
+    };
+    const areasByDev = new Map(ospfDevs.map((d) => [d.id, areasOf(d)]));
+
+    // Deterministic Dijkstra SPF from each OSPF router. Areas meet only in the backbone:
+    // a path may leave its own area into area 0 and area 0 into the target area, nothing else.
+    // Node key: "<device>|<area>|<stage>", stage 0 = own area, 1 = backbone via an ABR, 2 = target area.
     for (const root of ospfDevs) {
       interface SpfState {
+        devId: string;
+        area: number;
+        stage: 0 | 1 | 2;
         dist: number;
         firstHopIp: string;
         firstHopIp6?: string;
@@ -2879,45 +3198,51 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
       const best = new Map<string, SpfState>();
       const settled = new Set<string>();
-      best.set(root.id, { dist: 0, firstHopIp: '', outIfaceId: '', outIfaceName: '' });
+      const relax = (st: SpfState): void => {
+        const key = `${st.devId}|${st.area}|${st.stage}`;
+        if (settled.has(key)) return;
+        const prev = best.get(key);
+        if (!prev || st.dist < prev.dist || (st.dist === prev.dist && st.firstHopIp < prev.firstHopIp)) best.set(key, st);
+      };
+      const rootAreas = areasByDev.get(root.id)!;
+      for (const area of rootAreas) {
+        relax({ devId: root.id, area, stage: 0, dist: 0, firstHopIp: '', outIfaceId: '', outIfaceName: '' });
+      }
 
       while (true) {
-        let pickId: string | null = null;
+        let pickKey: string | null = null;
         let pickDist = Infinity;
-        for (const [id, st] of best.entries()) {
-          if (settled.has(id)) continue;
-          if (st.dist < pickDist || (st.dist === pickDist && pickId !== null && id < pickId)) {
-            pickId = id;
+        for (const [key, st] of best.entries()) {
+          if (settled.has(key)) continue;
+          if (st.dist < pickDist || (st.dist === pickDist && pickKey !== null && key < pickKey)) {
+            pickKey = key;
             pickDist = st.dist;
           }
         }
-        if (pickId === null) break;
-        settled.add(pickId);
-        const cur = best.get(pickId)!;
+        if (pickKey === null) break;
+        settled.add(pickKey);
+        const cur = best.get(pickKey)!;
 
-        for (const edge of adj.get(pickId) ?? []) {
-          if (settled.has(edge.toDeviceId)) continue;
-          const nd = cur.dist + edge.cost;
-          const fhIp = pickId === root.id ? edge.toIp : cur.firstHopIp;
-          const fhIp6 = pickId === root.id ? edge.toIp6 : cur.firstHopIp6;
-          const outIfId = pickId === root.id ? edge.outIfaceId : cur.outIfaceId;
-          const outIfName = pickId === root.id ? edge.outIfaceName : cur.outIfaceName;
-
-          const prev = best.get(edge.toDeviceId);
-          if (
-            !prev ||
-            nd < prev.dist ||
-            (nd === prev.dist && fhIp < prev.firstHopIp)
-          ) {
-            best.set(edge.toDeviceId, {
-              dist: nd,
-              firstHopIp: fhIp,
-              firstHopIp6: fhIp6,
-              outIfaceId: outIfId,
-              outIfaceName: outIfName,
-            });
-          }
+        for (const edge of adj.get(cur.devId) ?? []) {
+          if (edge.area !== cur.area) continue;
+          const first = cur.devId === root.id;
+          relax({
+            devId: edge.toDeviceId,
+            area: cur.area,
+            stage: cur.stage,
+            dist: cur.dist + edge.cost,
+            firstHopIp: first ? edge.toIp : cur.firstHopIp,
+            firstHopIp6: first ? edge.toIp6 : cur.firstHopIp6,
+            outIfaceId: first ? edge.outIfaceId : cur.outIfaceId,
+            outIfaceName: first ? edge.outIfaceName : cur.outIfaceName,
+          });
         }
+        if (cur.devId === root.id) continue;
+        const here = areasByDev.get(cur.devId)!;
+        // Area border router into the backbone (a router with its own area-0 link uses that one)
+        if (cur.stage === 0 && cur.area !== 0 && here.has(0) && !rootAreas.has(0)) relax({ ...cur, area: 0, stage: 1 });
+        // Area border router out of the backbone
+        if (cur.area === 0) for (const area of here) if (area !== 0) relax({ ...cur, area, stage: 2 });
       }
 
       // Connected subnets on root (do not install OSPF routes for own connected subnets)
@@ -2936,19 +3261,25 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const bestV4ByPrefix = new Map<string, ResolvedRoute>();
       const bestV6ByPrefix = new Map<string, ResolvedRoute6>();
 
-      for (const [devId, spf] of best.entries()) {
+      // Intra-area routes beat inter-area routes, whatever the cost
+      const interV4 = new Map<string, boolean>();
+      const interV6 = new Map<string, boolean>();
+      const betterThan = (inter: boolean, cost: number, hop: string, oldInter: boolean, old: { metric: number; nextHop?: string }) =>
+        inter !== oldInter ? !inter : cost < old.metric || (cost === old.metric && hop < (old.nextHop ?? ''));
+
+      for (const spf of best.values()) {
+        const devId = spf.devId;
+        const inter = spf.stage !== 0;
         if (devId === root.id || !spf.firstHopIp) continue;
 
         for (const sub of advertisedV4.get(devId) ?? []) {
+          if (sub.area !== spf.area) continue;
           const key = `${sub.dst}/${sub.prefix}`;
           if (rootConnectedV4.has(key)) continue;
           const totalCost = spf.dist + sub.stubCost;
           const existing = bestV4ByPrefix.get(key);
-          if (
-            !existing ||
-            totalCost < existing.metric ||
-            (totalCost === existing.metric && (spf.firstHopIp < (existing.nextHop ?? '')))
-          ) {
+          if (!existing || betterThan(inter, totalCost, spf.firstHopIp, interV4.get(key)!, existing)) {
+            interV4.set(key, inter);
             bestV4ByPrefix.set(key, {
               dst: sub.dst,
               mask: sub.mask,
@@ -2966,14 +3297,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
         if (spf.firstHopIp6) {
           for (const sub6 of advertisedV6.get(devId) ?? []) {
+            if (sub6.area !== spf.area) continue;
             if (rootConnectedV6.has(sub6.dst)) continue;
             const totalCost = spf.dist + sub6.stubCost;
             const existing = bestV6ByPrefix.get(sub6.dst);
-            if (
-              !existing ||
-              totalCost < existing.metric ||
-              (totalCost === existing.metric && (spf.firstHopIp6 < (existing.nextHop ?? '')))
-            ) {
+            if (!existing || betterThan(inter, totalCost, spf.firstHopIp6, interV6.get(sub6.dst)!, existing)) {
+              interV6.set(sub6.dst, inter);
               bestV6ByPrefix.set(sub6.dst, {
                 dst: sub6.dst,
                 prefix: sub6.prefix,
@@ -3006,6 +3335,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const changed = nextSnapshot !== lastOspfSnapshot;
     lastOspfSnapshot = nextSnapshot;
 
+    for (const dev of ospfDevs) {
+      const before = new Set((ospfNeighborsMap.get(dev.id) ?? []).map((n) => `${n.routerId} auf ${n.iface}`));
+      const after = new Set((nextNeighbors.get(dev.id) ?? []).map((n) => `${n.routerId} auf ${n.iface}`));
+      for (const n of after) if (!before.has(n)) logDevice(dev, 5, 'OSPF', `Nachbar ${n}: FULL`);
+      for (const n of before) if (!after.has(n)) logDevice(dev, 5, 'OSPF', `Nachbar ${n}: Down`);
+    }
     ospfNeighborsMap.clear();
     for (const [k, v] of nextNeighbors.entries()) ospfNeighborsMap.set(k, v);
     ospfRoutesMap.clear();
@@ -3408,7 +3743,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const table = (natTables.get(device.id) ?? []).filter(
       (e) =>
         timeMs - (e.lastUsedMs ?? e.createdAtMs) <= NAT_TIMEOUT_MS[e.protocol] &&
-        (!outIf?.ip || e.insideGlobal === outIf.ip)
+        outIf?.ip !== undefined &&
+        e.insideGlobal === outIf.ip
     );
     natTables.set(device.id, table);
     return table;
@@ -3524,6 +3860,21 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     const staticIn = isOutside
       ? (device.ext?.natStatic ?? []).find((m) => m.outside === ipv4.dstIp)
       : undefined;
+    const insideRoute = staticIn ? lookupRoute(device, staticIn.inside) : null;
+    const viaInside = Boolean(
+      insideRoute && nat.insideIfaces.some((n) => n === insideRoute.outIface.id || n === insideRoute.outIface.name)
+    );
+    if (staticIn && !viaInside) {
+      emitDecision(
+        device.id,
+        'forwarded',
+        'NAT',
+        `Statisches NAT ohne Innenseite`,
+        `Für ${staticIn.outside} gibt es einen statischen Eintrag, aber ${staticIn.inside} liegt nicht hinter einer Schnittstelle mit "nat inside" — keine Übersetzung`,
+        summary
+      );
+      return { ipv4, translated: false };
+    }
     if (staticIn) {
       const label = `${staticIn.outside} → ${staticIn.inside} (statisch)`;
       emitDecision(
@@ -3596,7 +3947,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const parent = getInterfaceRef(device, iface.parentId);
       if (!parent || !parent.up) return false;
       const conn = getLinkForPort(device.id, parent.id);
-      return Boolean(conn && isDataLinkUp(conn.link));
+      return Boolean(conn && isLinkPeerUp(conn));
     }
     if (iface.isSvi) {
       // An SVI is up only while its VLAN exists and at least one forwarding port carries it
@@ -3710,6 +4061,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
     recordCapturedPacket(frame, link.id, device.id, conn.peerDeviceId, wireBytes, false);
 
+    // Duplex mismatch: the half-duplex end sees late collisions, the full-duplex end broken frames
+    const nego = negotiated(link);
+    if (nego.duplexA !== nego.duplexB) {
+      for (const [ep, duplex] of [[link.a, nego.duplexA], [link.b, nego.duplexB]] as const) {
+        const key = `${ep.deviceId}|${ep.ifaceId}`;
+        const c = portErrors.get(key) ?? { crc: 0, lateCollisions: 0 };
+        if (duplex === 'half') c.lateCollisions += 1;
+        else c.crc += 1;
+        portErrors.set(key, c);
+      }
+    }
+
     emit({
       kind: 'packet:tx',
       linkId: link.id,
@@ -3787,7 +4150,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
 
     const sendToTarget = (target: SviEgressTarget): boolean => {
-      const physId = selectLagMember(target.activePhysIds, frame.srcMac, frame.dstMac);
+      const physId = selectLagMember(target.activePhysIds, frame, device.ext?.lagHash);
       const outIf = getInterfaceRef(device, physId);
       if (!outIf) return false;
       const mode = getSwitchportMode(target.configIf);
@@ -3825,6 +4188,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     frame: WireFrame
   ): boolean {
     if (!outIface.up) return false;
+    if (frame.ipv4 && frame.ipv4.ident === undefined) {
+      ipIdentCounter = (ipIdentCounter % 0xffff) + 1;
+      frame = { ...frame, ipv4: { ...frame.ipv4, ident: ipIdentCounter } };
+    }
     // A VRRP master sends packets from the virtual IP with the virtual MAC
     if (frame.ipv4 && frame.srcMac === outIface.mac && device.ext?.vrrp?.length) {
       const g = vrrpMasteredOn(device, outIface).find((x) => x.vip === frame.ipv4!.srcIp);
@@ -4864,6 +5231,28 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     if (tcp.flags === 'SYN-ACK' || tcp.flags === 'RST') {
       const session = tcpSessions.get(tcp.sessionId);
       if (!session || session.finished || session.deviceId !== device.id) return;
+      if (srcIp !== session.targetIp || srcPort !== session.dstPort) {
+        emitDecision(
+          device.id,
+          'dropped',
+          'TCP',
+          `TCP-Antwort von ${srcIp} passt nicht`,
+          `${device.name} hat ${session.targetIp}:${session.dstPort} angesprochen, die Antwort kommt aber von ${srcIp}:${srcPort} (NAT-Rückweg nicht übersetzt?) — Segment verworfen`,
+          {
+            id: nextPacketId(),
+            ethType: isIpv6 ? 'IPv6' : 'IPv4',
+            protocol: 'TCP',
+            srcMac: BROADCAST_MAC,
+            dstMac: BROADCAST_MAC,
+            srcIp,
+            dstIp,
+            srcPort,
+            dstPort,
+            label: `TCP ${tcp.flags}`,
+          }
+        );
+        return;
+      }
       session.finished = true;
       const rtt = Math.max(0.1, timeMs - session.sentAtMs);
       if (tcp.flags === 'RST') {
@@ -4878,6 +5267,14 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       const msg = `TCP-Verbindung zu ${session.targetIp}:${session.dstPort} erfolgreich (SYN → SYN-ACK → ACK, RTT=${rtt.toFixed(1)} ms)${isHttp ? ' — Web-Port offen. Der Simulator modelliert nur den TCP-Aufbau, keine HTTP-Anfrage.' : ''}`;
       emitCliOutput(device.id, [msg]);
     }
+  }
+
+  /** Prefix a router announces: "ra-prefix", or the /64 of the port once IPv6 forwarding was switched on. */
+  function advertisedPrefix(device: DeviceSpec, iface: InterfaceSpec): string | undefined {
+    if (device.ext?.ipv6Forwarding === false) return undefined;
+    if (iface.raPrefix) return iface.raPrefix;
+    const own = device.ext?.ipv6Forwarding && iface.ipv6 ? parseIpv6Cidr(iface.ipv6) : null;
+    return own?.prefix === 64 ? `${own.network}/64` : undefined;
   }
 
   function handleLocalIcmpv6(device: DeviceSpec, ingressIf: InterfaceSpec, ipv6: Ipv6Payload): void {
@@ -4958,7 +5355,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     // Router Solicitation (RS) -> router with raPrefix responds with RA
     if (ic.type === 'rs') {
       // Only a forwarding router sends Router Advertisements
-      if (!ingressIf.raPrefix || device.ext?.ipv6Forwarding === false) return;
+      const raPrefix = advertisedPrefix(device, ingressIf);
+      if (!raPrefix) return;
       const routerLL = ingressIf.ipv6LinkLocal ?? macToLinkLocal(ingressIf.mac);
       if (ic.targetMac && isValidIpv6(ipv6.srcIp)) {
         learnIpv6Neighbor(device, ingressIf, ipv6.srcIp, ic.targetMac);
@@ -4976,7 +5374,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           protocol: 'NDP',
           icmpv6: {
             type: 'ra',
-            raPrefix: ingressIf.raPrefix,
+            raPrefix,
             routerLinkLocal: routerLL,
             targetMac: ingressIf.mac,
           },
@@ -4986,8 +5384,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         device.id,
         'forwarded',
         'NDP',
-        `ICMPv6 RA ${ingressIf.raPrefix}`,
-        `Router ${device.name} beantwortet Router Solicitation an ${ingressIf.name} mit Router Advertisement (${ingressIf.raPrefix})`,
+        `ICMPv6 RA ${raPrefix}`,
+        `Router ${device.name} beantwortet Router Solicitation an ${ingressIf.name} mit Router Advertisement (${raPrefix})`,
         summarizeFrame(raFrame)
       );
       transmitFrame(device, ingressIf, raFrame);
@@ -5071,7 +5469,6 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   ): void {
     const summary = summarizeFrame(frame);
     const managedSwitch = isSwitchDevice(device);
-    if (managedSwitch && !checkPortSecurity(device, ingressIf, frame, summary)) return;
 
     // 1. LAG status check on ingress (mismatched/down LAG member ports do not forward)
     if (managedSwitch && ingressIf.channelGroup !== undefined) {
@@ -5267,7 +5664,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
 
     function transmitOutLogical(target: LogicalEgressPort): InterfaceSpec | null {
-      const physId = selectLagMember(target.activePhysIds, frame.srcMac, frame.dstMac);
+      const physId = selectLagMember(target.activePhysIds, frame, device.ext?.lagHash);
       const outIf = getInterfaceRef(device, physId);
       if (!outIf) return null;
 
@@ -6166,6 +6563,8 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       return;
     }
 
+    if (!passesPortProtection(device, ingressIf, item.frame)) return;
+
     const hasMgmtSvi = device.type === 'switch' && device.interfaces.some((i) => i.isSvi && i.up);
     if ((device.type === 'switch' && !hasMgmtSvi) || device.type === 'ap') {
       handleSwitchReceive(device, ingressIf, item.frame, false);
@@ -6188,20 +6587,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
           handleSwitchReceive(device, ingressIf, item.frame, true);
           return;
         }
-        const inMode = getSwitchportMode(ingressIf);
-        let frameVlan: number | null = null;
-        if (inMode === 'access') {
-          if (item.frame.tagged !== true) {
-            frameVlan = getAccessVlan(ingressIf);
-          }
-        } else {
-          if (item.frame.tagged === true && item.frame.vlanId !== undefined) {
-            if (isVlanAllowedOnPort(ingressIf, item.frame.vlanId)) frameVlan = item.frame.vlanId;
-          } else {
-            const natV = getNativeVlan(ingressIf);
-            if (isVlanAllowedOnPort(ingressIf, natV)) frameVlan = natV;
-          }
-        }
+        const frameVlan = ingressVlan(ingressIf, item.frame);
 
         if (frameVlan !== null) {
           // A deleted VLAN takes its SVI down: no delivery, no MAC learning
@@ -6231,7 +6617,10 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
             };
 
             // Unicast specifically to the SVI's MAC -> terminate on SVI (do not L2 switch)
-            if (item.frame.dstMac === svi.mac) {
+            if (
+              item.frame.dstMac === svi.mac ||
+              vrrpMasteredOn(device, svi).some((g) => g.virtualMac === item.frame.dstMac)
+            ) {
               handleL3Receive(device, svi, untaggedForSvi);
               return;
             }
@@ -6691,6 +7080,12 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
       case 'trace-timeout':
         handleTraceTimeout(item);
         break;
+      case 'vrrp-timer':
+        if (vrrpDownAt.size > 0) {
+          recomputeVrrp(true);
+          emit({ kind: 'state:change', reason: 'VRRP: Master Down Interval abgelaufen' });
+        }
+        break;
     }
   }
 
@@ -6875,6 +7270,65 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
   /* ------------------------------------------------------------------------
    * Public Simulation Methods
    * ------------------------------------------------------------------------ */
+
+  /** "save config": what the device starts with after a power cycle. */
+  function saveStartupConfig(dev: DeviceSpec): void {
+    const { startup: _old, ...ext } = dev.ext ?? {};
+    const copy = cloneDeviceSpec({ ...dev, ext });
+    for (const iface of copy.interfaces) {
+      // A protection lock is a runtime state, not configuration
+      if (!iface.ext?.blocked) continue;
+      delete iface.ext.blocked;
+      iface.up = true;
+    }
+    dev.ext = { ...ext, startup: copy };
+  }
+
+  function bootWithSavedConfig(dev: DeviceSpec): void {
+    const saved = dev.ext?.startup;
+    if (!saved) {
+      if (isL3RouterDevice(dev) || isSwitchDevice(dev)) {
+        emitCliOutput(dev.id, [
+          'Hinweis: Hier wurde noch nie "save config" ausgeführt. Ein echtes Gerät startet jetzt ohne diese Einstellungen, der Simulator behält sie.',
+        ]);
+      }
+      return;
+    }
+    // Hardware (ports, place, power) comes from the device, everything else from the saved copy.
+    // The copy may stem from an imported file, so the result has to pass the normal validation.
+    const candidate = cloneTopology(topology);
+    const idx = topology.devices.indexOf(dev);
+    const savedIfaces = Array.isArray(saved.interfaces) ? saved.interfaces : [];
+    const ports = dev.interfaces.filter((i) => !isLogicalInterface(i));
+    candidate.devices[idx] = JSON.parse(
+      JSON.stringify({
+        ...saved,
+        id: dev.id,
+        type: dev.type,
+        x: dev.x,
+        y: dev.y,
+        rack: dev.rack,
+        powered: true,
+        powerWatts: dev.powerWatts,
+        redundantPsu: dev.redundantPsu,
+        interfaces: [
+          ...ports.map((port) => {
+            const old = savedIfaces.find((i) => i?.id === port.id);
+            return old ? { ...old, mac: port.mac, media: port.media, speedMbps: port.speedMbps } : port;
+          }),
+          ...savedIfaces.filter((i) => i && isLogicalInterface(i)),
+        ],
+        ext: { ...saved.ext, startup: saved },
+      })
+    );
+    const checked = validateTopologyJSON(candidate);
+    if (!checked.ok) {
+      emitCliOutput(dev.id, [`Gespeicherte Konfiguration ist beschädigt und wird ignoriert: ${checked.error}`]);
+      return;
+    }
+    topology.devices[idx] = cloneDeviceSpec(checked.data.devices[idx]);
+    emitCliOutput(dev.id, ['Gestartet mit der gespeicherten Konfiguration. Nicht gespeicherte Änderungen sind weg.']);
+  }
 
   const sim: Simulation = {
     getTime(): number {
@@ -7168,6 +7622,11 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         dhcpClientPending.delete(deviceId);
       }
 
+      if (!powered && wasPowered) {
+        snoopBindings.delete(deviceId);
+        deviceLogs.delete(deviceId);
+      }
+      if (powered && !wasPowered) bootWithSavedConfig(dev);
       if (wasPowered !== powered) {
         recomputeL2Topology(true);
       }
@@ -7499,7 +7958,9 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         nextName = patch.name.trim();
         // A name that is another interface's id or name would make references ambiguous
         const clash = dev.interfaces.some(
-          (other) => other !== iface && (other.id === nextName || other.name === nextName)
+          (other) =>
+            other !== iface &&
+            [other.id, other.name].some((n) => n.toLowerCase() === nextName.toLowerCase())
         );
         if (clash) return null;
       }
@@ -8972,6 +9433,18 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         },
         getVrrpStatus: (id) => getVrrpStatus(id),
         getLldpNeighbors: (id) => getLldpNeighbors(id),
+        saveStartupConfig: (id) => {
+          const d = getDeviceRef(id);
+          if (d) saveStartupConfig(d);
+        },
+        removeDhcpPool: (id, name) => sim.removeDhcpPool(id, name),
+        getDeviceLog: (id) => deviceLogs.get(id) ?? [],
+        getNtpSources: (id) => {
+          const d = getDeviceRef(id);
+          return d ? ntpSources(d) : [];
+        },
+        getSnoopBindings,
+        getPortErrors: (id, ifId) => portErrors.get(`${id}|${ifId}`) ?? { crc: 0, lateCollisions: 0 },
         getPortSecurityDynamic: (id, ifId) => Array.from(portSecurityDynamic.get(`${id}|${ifId}`) ?? []),
       };
       return execCliForDevice(cliCtx, dev, command, effectiveDialect, session);

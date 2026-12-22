@@ -155,7 +155,7 @@ export const SIM_LABS = [
     id: 'lab-dhcp-nat',
     topic: 'dienste',
     title: 'DHCP, DNS & NAT/PAT ins Internet',
-    subtitle: 'Automatische Client-Konfiguration & PAT-Overload auf R1',
+    subtitle: 'Automatische Client-Konfiguration & PAT auf R1',
     difficulty: 'Mittel',
     durationMin: 15,
     relatedLessons: ['dhcp', 'dns', 'nat'],
@@ -241,7 +241,7 @@ export const SIM_PRESETS = [
   {
     id: 'dhcp-dns-nat',
     title: 'DHCP, DNS & NAT/PAT',
-    subtitle: 'DORA · PAT-Overload · web.schule.local',
+    subtitle: 'DORA · PAT · web.schule.local',
   },
   {
     id: 'ospf-acl-ipv6',

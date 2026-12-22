@@ -175,7 +175,7 @@ async function importProgressFile(file) {
   // Empty sections never overwrite existing data
   const nonEmpty = (o) => (isRecord(o) && Object.keys(o).length > 0 ? o : null);
   const explorerIn = nonEmpty(raw.explorer);
-  const simIn = nonEmpty(raw.sim);
+  const simIn = isRecord(raw.sim) && ['autosave', 'savedTopologies', 'labs', 'drafts', 'prefs'].some((k) => nonEmpty(raw.sim[k]) || raw.sim[k]?.length) ? raw.sim : null;
   let next = null;
   if (progressIn) {
     next = { done: {}, seen: {}, drill: [], visited: {}, pos: {}, goals: {}, review: {}, last: null, placement: null };
@@ -332,7 +332,7 @@ $('#root').innerHTML = `
   </div>
 </dialog>
 <div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer">
+<aside class="drawer" id="drawer" aria-label="Kursmenü">
   <div class="tabs">
     <button class="tab" data-go="#/">${icon('learn', 16)} Lernen</button>
     <button class="tab" data-go="#/pfad">${icon('path', 16)} Lernpfad</button>
@@ -343,7 +343,7 @@ $('#root').innerHTML = `
     <button class="tab" data-go="#/ladezeit">${icon('timer', 16)} Ladezeit-Labor</button>
     <button class="tab" data-go="#/sim">${icon('sim', 16)} Simulator</button>
   </div>
-  <button class="iconbtn" id="drawerClose" aria-label="Menü schließen" style="position:absolute;right:12px;top:14px;width:28px;height:28px">${icon('x', 14)}</button>
+  <button class="iconbtn" id="drawerClose" aria-label="Menü schließen">${icon('x', 14)}</button>
   <div class="tree" id="tree"></div>
   <div class="card prog" id="prog"></div>
 </aside>
@@ -534,7 +534,7 @@ let inspSig = '';
 setInterval(() => {
   if (!inspected || !stage || document.hidden || $('#insp').hidden) return;
   const info = stage.inspect(inspected);
-  const sig = info ? JSON.stringify([info.flows.map((f) => f.state), info.table?.rows.length]) : '';
+  const sig = info ? JSON.stringify(info) : '';
   if (sig !== inspSig) {
     inspSig = sig;
     const box = $('#insp');
@@ -1612,7 +1612,7 @@ function renderDrill(focus = false) {
       ${isMath ? '' : `<div class="pbar" aria-hidden="true">${drill.qs.slice(start, end).map((_, k) => `<i class="${k + start < drill.i ? (drill.res[k + start] ? 'ok' : 'no') : k + start === drill.i ? 'cur' : ''}"></i>`).join('')}</div>`}
       <h2 class="ask-q" id="drillQuestion">${q.q}</h2>
       ${q.opts ? (retry ? `<p>Ruf die Antwort zuerst aus dem Kopf ab.</p><details ${drill.answered ? 'open' : ''}><summary>Antworten anzeigen</summary>${choices}</details>` : choices)
-        : '<form id="f" style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><input class="ans" id="ans" autocomplete="off" inputmode="decimal" aria-label="Antwort eingeben"><button class="btn go">Prüfen ↵</button></form>'}
+        : `<form id="f" style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><input class="ans" id="ans" autocomplete="off" inputmode="${q.prefix != null ? 'text' : 'numeric'}" aria-label="Antwort eingeben"><button class="btn go">Prüfen ↵</button></form>`}
       <div id="fb"></div>
     </div>`;
   const showFeedback = (focusFeedback) => {
@@ -1877,7 +1877,7 @@ function renderPfad() {
           <span class="fold" style="background:${sec.color}"></span>
           <span class="n">Etappe ${+st.n}</span>
           <b>${esc(sec.title)}</b>
-          ${isFocus ? '<span class="pf-badge focus">Fokus empfohlen</span>' : isMastered ? '<span class="pf-badge ok">Sitzend ✓</span>' : ''}
+          ${isFocus ? '<span class="pf-badge focus">Fokus empfohlen</span>' : isMastered ? '<span class="pf-badge ok">Sitzt ✓</span>' : ''}
           <span class="pf-prog">
             <span class="pf-prog-item${secDone === sec.lessons.length ? ' is-done' : ''}">Lektionen ${secDone}/${sec.lessons.length}</span>
             <span class="pf-prog-item${pr.done === pr.total ? ' is-done' : ''}" data-pf-check>Check ${pr.done}/${pr.total}</span>
@@ -1910,6 +1910,7 @@ function renderPfad() {
     if (placementOpen && store.placement && !placementSubmitted) placementDraft = {};
     if (!placementOpen) placementSubmitted = false;
     renderPfad();
+    $('#pfPlaceToggle', page)?.focus({ preventScroll: true });
   };
   const placeReset = $('#pfPlaceReset', page);
   if (placeReset) placeReset.onclick = () => {
@@ -1959,6 +1960,7 @@ function renderPfad() {
     placementOpen = true;
     save();
     renderPfad();
+    $('#pfPlaceToggle', page)?.focus({ preventScroll: true });
   };
 
   // Active Commit-Before-Reveal (Vorhersage & Challenge)
@@ -1972,6 +1974,8 @@ function renderPfad() {
       commitOpen.add(ck);
       box.innerHTML = renderCommitInner(ck, meta.label, meta.q, meta.a);
       wireCommitBox(box);
+      box.tabIndex = -1;
+      box.focus({ preventScroll: true });
     };
     const inp = box.querySelector('.pf-commit-in');
     if (inp) {
@@ -1987,6 +1991,8 @@ function renderPfad() {
       commitOpen.add(ck);
       box.innerHTML = renderCommitInner(ck, meta.label, meta.q, meta.a);
       wireCommitBox(box);
+      box.tabIndex = -1;
+      box.focus({ preventScroll: true });
     };
     box.querySelectorAll('[data-commit-eval]').forEach((btn) => {
       btn.onclick = () => {

@@ -7,7 +7,7 @@
 :root {
   --paper: #fafafa; --sheet: #ffffff; --card: #ffffff; --card-2: #f4f4f5;
   --line: #e4e4e7; --line-soft: #f4f4f5; --line-strong: #d4d4d8; --edge: #e4e4e7;
-  --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --muted-2: #71717a;
+  --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --muted-2: #63636b;
   --primary: #18181b; --primary-fg: #fafafa; --ring: #71717a;
   --green: #dcfce7; --green-2: #bbf7d0; --green-3: #16a34a; --green-tile: #f0fdf4;
   --violet: #ede9fe; --orange: #ffedd5; --yellow: #fef3c7; --blue: #dbeafe; --rose: #ffe4e6;
@@ -219,6 +219,7 @@ pre { background: #09090b; color: #e4e4e7; box-shadow: none; border-radius: 10px
 .stage.inspectable .tag.name:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .insp { position: absolute; top: 10px; right: 10px; width: min(320px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; z-index: 6; padding: 12px 14px; box-shadow: var(--shadow-lg); font-size: 12.5px; }
 .insp:focus { outline: none; }
+.insp:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .insp-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .insp-h small { font-size: 10.5px; color: var(--muted-2); font-weight: 600; letter-spacing: .04em; }
 .insp-h h3 { margin: 2px 0 4px; font-size: 16px; }
@@ -742,4 +743,15 @@ button.lz-cell.is-lost-target {
 }
 @media (prefers-reduced-motion: reduce) {
   .pf-place-opt, .pf-commit-in, .lz-exp, button.lz-cell { transition: none; }
+}
+
+#drawerClose { position: absolute; right: 12px; top: 14px; width: 28px; height: 28px; }
+/* Touch: Bedienelemente mindestens 44 px. Steht am Ende, damit die Regeln oben nicht gewinnen. */
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+  .iconbtn, .ctrls .iconbtn, .insp-h .iconbtn, #drawerClose, .shortcut-dialog .dlg-x { width: 44px; height: 44px; flex: none; }
+  #drawerClose { right: 6px; top: 6px; }
+  .mchip.sm, .pf-place-opt { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iconbtn, .btn, .opt { transition: none; }
 }

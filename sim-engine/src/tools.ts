@@ -417,7 +417,7 @@ export function buildFailureDiagnoses(
             packetId: pktId,
             explanation: ev.reason,
             suggestions: [
-              `Aktiviere die Schnittstelle auf ${devName} ("up" / "no shutdown") oder prüfe, ob der angeschlossene Link getrennt wurde.`,
+              `Aktiviere die Schnittstelle auf ${devName} ("up") oder prüfe, ob der angeschlossene Link getrennt wurde.`,
             ],
           });
         }

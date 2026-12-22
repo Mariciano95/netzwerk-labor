@@ -107,8 +107,8 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.02em; margin: 0 auto 0
 .tag.blk { font-weight: 800; font-size: 13px; background: #fcfcfce6; border: 1px solid var(--edge); border-radius: 7px; padding: 0 7px; }
 .tag.blk small { color: var(--muted); font-weight: 600; } .tag.blk.hi { background: var(--green-2); }
 .tag.mini { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 4px; color: #fff; }
-.tag.mini.net { background: #5b9bd5; } .tag.mini.bc { background: var(--rust); }
-.tag.pin { font-weight: 800; color: #fff; background: #e5534b; border: 1.5px solid var(--ink); border-radius: 7px; padding: 0 7px; }
+.tag.mini.net { background: #2563eb; } .tag.mini.bc { background: var(--rust); }
+.tag.pin { font-weight: 800; color: #fff; background: #c92a2a; border: 1.5px solid var(--ink); border-radius: 7px; padding: 0 7px; }
 
 /* ---------- Zeitleiste ---------- */
 .timeline { padding: 12px 20px 14px; }
@@ -280,11 +280,14 @@ table.t tr:nth-child(even) td { background: #f7f7f8; }
 @keyframes termIn { to { opacity: 1; } }
 @keyframes blink { 50% { opacity: 0; } }
 .tag.lnk { font-size: 10px; font-weight: 700; color: var(--ink-2); background: #f7f7f8e6; border: 1px solid var(--line-strong); border-radius: 5px; padding: 0 5px; }
-.tag.xport { font-size: 10.5px; font-weight: 800; color: #fff; background: #e5534b; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+.tag.xport { font-size: 10.5px; font-weight: 800; color: #fff; background: #c92a2a; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 6px; }
 .tag.side { font-size: 11px; font-weight: 800; border: 1px solid var(--edge); border-radius: 7px; padding: 1px 9px; box-shadow: var(--pop); }
 .tag.side.net { background: #cfe0f3; } .tag.side.host { background: #f8dcc4; }
 .tag.mini.free { background: var(--muted-2); }
 .tag.pkt.tagged { box-shadow: 0 0 0 3px #9b86d6; }
+
+/* Neuer Schritt bei Pause: Zeilen sofort zeigen, sonst bliebe die Konsole leer */
+.tag.term.instant .tb div { animation: none; opacity: 1; }
 
 /* ---------- Review-Pass: Hierarchie, Quiz, Pause, Rollen ---------- */
 .lesson, #stepPanel { border: 1px solid var(--edge); box-shadow: var(--pop); border-radius: 14px; }
@@ -295,7 +298,7 @@ table.t tr:nth-child(even) td { background: #f7f7f8; }
 .stagewrap.quiz::after { content: "Abfrage läuft · Bühne ausgeblendet"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; letter-spacing: .04em; pointer-events: none; }
 .stagewrap.paused .tag.term .tb div, .stagewrap.paused .tag.term .cur { animation-play-state: paused; }
 .tag.role { font-size: 10px; font-weight: 800; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 5px; }
-.tag.role.r-DP { background: #cfe0f3; } .tag.role.r-RP { background: var(--green-2); } .tag.role.r-BLK { background: #e5534b; color: #fff; }
+.tag.role.r-DP { background: #cfe0f3; } .tag.role.r-RP { background: var(--green-2); } .tag.role.r-BLK { background: #c92a2a; color: #fff; }
 @keyframes mflash { from { background: #dcfce7; } to { background: rgb(255 255 255 / .92); } }
 
 /* ---------- Startseite ---------- */
@@ -377,6 +380,8 @@ table.t tr:nth-child(even) td { background: #f7f7f8; }
   .dock { top: auto; bottom: var(--dock-bottom, 60px); left: 8px; right: 8px; max-width: none; max-height: 32%; align-items: stretch; }
   .dock .tag { flex: 0 0 auto; }
   .dock .tag.term, .dock .tag.table { min-width: 0; max-width: 100%; overflow-x: auto; font-size: 10.5px; }
+  .dock .tag.term .tb { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 9px 8px; }
+  .dock .tag.term .tb div { padding-left: 1.4em; text-indent: -1.4em; }
   .dock .tag.table td, .dock .tag.table th { white-space: normal; overflow-wrap: anywhere; }
   .dots { padding-bottom: 6px; }
   .dot small, .dot.cur small { display: none; }

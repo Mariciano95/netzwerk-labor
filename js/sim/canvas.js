@@ -537,6 +537,8 @@ export function createCanvas(container, callbacks = {}) {
   const popover = document.createElement('div');
   popover.className = 'sim-port-popover';
   popover.hidden = true;
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-label', 'Port wählen');
   container.appendChild(popover);
 
   // Zustand
@@ -567,6 +569,8 @@ export function createCanvas(container, callbacks = {}) {
 
   function applyTransform() {
     viewport.setAttribute('transform', `translate(${vp.tx.toFixed(1)}, ${vp.ty.toFixed(1)}) scale(${vp.k.toFixed(4)})`);
+    // Kleiner Maßstab (Handy): Beschriftungen gegensteuern, damit Namen lesbar bleiben
+    svg.style.setProperty('--lbl', Math.max(1, Math.min(2.1, 0.84 / vp.k)).toFixed(3));
   }
 
   function clientToWorld(clientX, clientY) {
@@ -591,7 +595,10 @@ export function createCanvas(container, callbacks = {}) {
     svg.classList.toggle('mode-place', Boolean(placingType));
   }
 
+  let popoverReturn = null;
   function hidePopover() {
+    if (popover.contains(document.activeElement) && popoverReturn?.isConnected) popoverReturn.focus({ preventScroll: true });
+    popoverReturn = null;
     popover.hidden = true;
     popover.innerHTML = '';
   }
@@ -654,9 +661,7 @@ export function createCanvas(container, callbacks = {}) {
     }
     const pos = worldToClientOffset(dev.x, dev.y);
     const rect = container.getBoundingClientRect();
-    const left = Math.max(10, Math.min(rect.width - 230, pos.x + 28));
     const top = Math.max(10, Math.min(rect.height - 190, pos.y - 26));
-    popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
 
     const cableLbl = CABLE_META[selectedCableType]?.label || 'Auto';
@@ -677,7 +682,10 @@ export function createCanvas(container, callbacks = {}) {
         return `<button type="button" class="sim-port-opt${active ? ' on' : ''}${compat.ok ? '' : ' incompatible'}" data-if="${esc(iface.id)}" ${compat.ok ? '' : 'disabled'} title="${esc(compat.ok ? `${iface.name} · ${mediaLbl}` : compat.reason || 'Inkompatibel')}"><span class="sim-port-opt-main"><b>${esc(iface.name)}</b><span class="sim-port-media media-${esc(media)}">${esc(mediaLbl)}</span></span>${rightMeta}</button>`;
       })
       .join('')}`;
+    if (popover.hidden) popoverReturn = document.activeElement;
     popover.hidden = false;
+    popover.style.left = `${Math.max(10, Math.min(rect.width - popover.offsetWidth - 10, pos.x + 28))}px`;
+    popover.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
     popover.onclick = (e) => {
       e.stopPropagation();
       const btn = e.target.closest('[data-if]');
@@ -1296,7 +1304,8 @@ export function createCanvas(container, callbacks = {}) {
       titleEl.textContent = tipParts.join('\n');
 
       const nameW = Math.max(46, dev.name.length * 7.6 + 18);
-      const labelG = el('g', { class: 'sim-node-label', transform: 'translate(0, 31)' }, g);
+      const lblG = el('g', { class: 'sim-lbl-scale' }, g);
+      const labelG = el('g', { class: 'sim-node-label', transform: 'translate(0, 31)' }, lblG);
       el('rect', {
         x: (-nameW / 2).toFixed(1),
         y: '-10',
@@ -1314,7 +1323,7 @@ export function createCanvas(container, callbacks = {}) {
       let nextBadgeY = 49;
       if (ipText) {
         const ipW = Math.max(66, ipText.length * 6.3 + 14);
-        const ipG = el('g', { class: 'sim-ip-badge', transform: `translate(0, ${nextBadgeY})` }, g);
+        const ipG = el('g', { class: 'sim-ip-badge', transform: `translate(0, ${nextBadgeY})` }, lblG);
         el('rect', {
           x: (-ipW / 2).toFixed(1),
           y: '-8.5',
@@ -1339,7 +1348,7 @@ export function createCanvas(container, callbacks = {}) {
         const v6G = el('g', {
           class: `sim-ip-badge ipv6${isSecondary ? ' secondary' : ''}`,
           transform: `translate(0, ${nextBadgeY})`,
-        }, g);
+        }, lblG);
         el('rect', {
           x: (-v6W / 2).toFixed(1),
           y: (-h / 2).toFixed(1),
@@ -1359,7 +1368,7 @@ export function createCanvas(container, callbacks = {}) {
 
       // Kompakte Geräte-Dienst-Plaketten (OSPF, NAT, ACL, DHCP, DNS, IPv6 — max. 3 + +N)
       if (svcInfo.visible.length) {
-        createServiceBadges(g, svcInfo.visible, nextBadgeY);
+        createServiceBadges(lblG, svcInfo.visible, nextBadgeY);
       }
 
       const prevNodeRec = nodeEls.get(dev.id) || {};
@@ -1922,14 +1931,18 @@ export function createCanvas(container, callbacks = {}) {
       if (d.y < minY) minY = d.y;
       if (d.y > maxY) maxY = d.y;
     }
+    // Schmal: Rand knapp halten und oben Platz für Zoomleiste und Legende lassen
+    const narrow = w < 560;
+    if (narrow) pad = Math.min(pad, 12);
+    const top = narrow ? Math.min(112, h * 0.34) : 0;
     const spanX = Math.max(160, (maxX - minX) + 130);
     const spanY = Math.max(140, (maxY - minY) + 175);
-    const scale = Math.max(MIN_SCALE, Math.min(1.25, Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY)));
+    const scale = Math.max(MIN_SCALE, Math.min(1.25, Math.min((w - pad * 2) / spanX, (h - top - pad * 2) / spanY)));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2 + 12;
     vp.k = scale;
     vp.tx = w / 2 - cx * scale;
-    vp.ty = h / 2 - cy * scale;
+    vp.ty = top + (h - top) / 2 - cy * scale;
     applyTransform();
   }
 

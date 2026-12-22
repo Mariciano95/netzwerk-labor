@@ -52,6 +52,8 @@ const INTERFACE_FIELDS: Record<string, Check> = {
 
 const DEVICE_FIELDS: Record<string, Check> = {
   savedConfig: list(str),
+  // Checked in full by the topology validation when the device boots with it
+  startup: isRecord,
   domain: str,
   users: list(shape({ name: str, hash: str })),
   sshKeyBits: count,

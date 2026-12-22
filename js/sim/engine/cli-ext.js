@@ -12,13 +12,15 @@
  * ========================================================================== */
 import { formatCidr, intToIp, ipToInt, isInSubnet, isValidIpv4, maskToPrefix, parseCidr, usableHostRange } from './ip.js';
 import { isValidIpv6 } from './ipv6.js';
+import { negotiateLink } from './link-config.js';
 const EXT_BOOT_DATE = Date.UTC(2026, 0, 12, 8, 0, 0);
 function out(ok, lines, prompt) {
     return { ok, lines, prompt, dialect: 'standard' };
 }
 function findIface(device, token) {
     const lower = token.toLowerCase();
-    return (device.interfaces.find((i) => i.name.toLowerCase() === lower) ??
+    return (device.interfaces.find((i) => i.name === token) ??
+        device.interfaces.find((i) => i.name.toLowerCase() === lower) ??
         device.interfaces.find((i) => i.id.toLowerCase() === lower));
 }
 function ifaceList(device) {
@@ -56,18 +58,6 @@ function passwordHash(pw) {
     }
     return `$6$${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
-function routeExists(ctx, device, ip) {
-    return ctx.getRoutes(device.id).some((r) => {
-        if (r.prefix === 0)
-            return true;
-        const mask = r.prefix === 32 ? '255.255.255.255' : intMask(r.prefix);
-        return isInSubnet(ip, r.dst, mask);
-    });
-}
-function intMask(prefix) {
-    const n = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-    return [24, 16, 8, 0].map((s) => (n >>> s) & 0xff).join('.');
-}
 function linkOf(ctx, device, iface) {
     return ctx.getLinksForDevice(device.id).find((l) => l.localIfaceId === (iface.parentId ?? iface.id));
 }
@@ -75,23 +65,31 @@ function linkState(ctx, device, iface) {
     if (iface.isSvi)
         return iface.up ? 'up' : 'down';
     const l = linkOf(ctx, device, iface);
-    if (!l || !l.link.up || !iface.up)
+    if (!l || !l.link.up || l.link.faults?.cableCut || !iface.up || device.powered === false)
+        return 'down';
+    if (!negotiatedAt(ctx, device, iface).up)
         return 'down';
     const peerIf = l.peerDevice?.interfaces.find((i) => i.id === l.peerIfaceId);
     return peerIf && peerIf.up && l.peerDevice?.powered !== false ? 'up' : 'down';
 }
-function speedLabel(iface, linkUp) {
+/** What this end and its peer really run at. */
+function negotiatedAt(ctx, device, iface) {
+    const l = linkOf(ctx, device, iface);
+    const peer = l?.peerDevice?.interfaces.find((i) => i.id === l.peerIfaceId);
+    const n = negotiateLink(iface, peer, l?.link.speedMbps ?? iface.speedMbps ?? 1000);
+    return { ...n, cabled: Boolean(l && peer), mismatch: Boolean(l && peer && n.up && n.duplexA !== n.duplexB) };
+}
+function speedLabel(ctx, device, iface, linkUp) {
     const set = iface.ext?.speed;
     if (typeof set === 'number')
         return String(set);
-    const actual = iface.speedMbps ?? 1000;
-    return linkUp ? `${actual} (auto)` : 'auto';
+    return linkUp ? `${negotiatedAt(ctx, device, iface).speedMbps} (auto)` : 'auto';
 }
-function duplexLabel(iface, linkUp) {
+function duplexLabel(ctx, device, iface, linkUp) {
     const set = iface.ext?.duplex;
     if (set && set !== 'auto')
         return set;
-    return linkUp ? 'full (auto)' : 'auto';
+    return linkUp ? `${negotiatedAt(ctx, device, iface).duplexA} (auto)` : 'auto';
 }
 function statusWord(ctx, device, iface) {
     if (iface.ext?.blocked)
@@ -99,24 +97,6 @@ function statusWord(ctx, device, iface) {
     if (!iface.up)
         return 'aus';
     return linkState(ctx, device, iface) === 'up' ? 'up' : 'down';
-}
-function duplexMismatch(ctx, device, iface) {
-    const l = linkOf(ctx, device, iface);
-    if (!l || !l.link.up)
-        return false;
-    const peerIf = l.peerDevice?.interfaces.find((i) => i.id === l.peerIfaceId);
-    if (!peerIf)
-        return false;
-    // Fixed setting on one side, autonegotiation on the other: the auto side falls back to half (10/100 Mbit/s)
-    const eff = (i, other) => {
-        const d = i.ext?.duplex ?? 'auto';
-        if (d !== 'auto')
-            return d;
-        const otherFixed = (other.ext?.duplex ?? 'auto') !== 'auto';
-        const sp = typeof i.ext?.speed === 'number' ? i.ext.speed : typeof other.ext?.speed === 'number' ? other.ext.speed : 1000;
-        return otherFixed && sp <= 100 ? 'half' : 'full';
-    };
-    return eff(iface, peerIf) !== eff(peerIf, iface);
 }
 /* ----------------------------- show helpers ----------------------------- */
 function showInterfacesBrief(ctx, device) {
@@ -135,8 +115,8 @@ function showInterfacesBrief(ctx, device) {
                     : iface.ip
                         ? 'L3'
                         : '–';
-        const d = duplexLabel(iface, link === 'up').replace(' (auto)', '');
-        const sp = speedLabel(iface, link === 'up').replace(' (auto)', '');
+        const d = duplexLabel(ctx, device, iface, link === 'up').replace(' (auto)', '');
+        const sp = speedLabel(ctx, device, iface, link === 'up').replace(' (auto)', '');
         lines.push(`${iface.name.padEnd(7)}  ${admin.padEnd(5)}  ${link.padEnd(4)}  ${vlan.padEnd(5)}  ${d.padEnd(6)}  ${sp.padEnd(5)}  ${iface.ext?.description ?? ''}`.trimEnd());
     }
     return lines;
@@ -149,7 +129,7 @@ function showInterfaceDetail(ctx, device, iface) {
         `${iface.name}: Admin ${iface.up ? 'up' : 'down'}, Link ${link}${e.blocked ? `, gesperrt (${e.blocked === 'bpdu-guard' ? 'BPDU Guard' : 'Port Security'})` : ''}`,
         `  Beschreibung: ${e.description ?? '–'}`,
         `  MAC ${iface.mac}${iface.ip && iface.mask ? ` · IP ${formatCidr(iface.ip, iface.mask)}` : ''}`,
-        `  Speed ${speedLabel(iface, link === 'up')} · Duplex ${duplexLabel(iface, link === 'up')}`,
+        `  Speed ${speedLabel(ctx, device, iface, link === 'up')} · Duplex ${duplexLabel(ctx, device, iface, link === 'up')}`,
     ];
     if (device.type === 'switch' || device.type === 'l3switch') {
         const mode = iface.switchportMode ?? 'access';
@@ -163,10 +143,11 @@ function showInterfaceDetail(ctx, device, iface) {
         const peerIf = l.peerDevice.interfaces.find((i) => i.id === l.peerIfaceId);
         lines.push(`  Gegenstelle ${l.peerDevice.name}:${peerIf?.name ?? l.peerIfaceId}`);
     }
-    const mismatch = link === 'up' && duplexMismatch(ctx, device, iface);
-    lines.push(mismatch
-        ? '  Zähler: CRC-Fehler 1.204 · Late Collisions 312 (Duplex-Mismatch?)'
-        : '  Zähler: CRC-Fehler 0 · Late Collisions 0');
+    const nego = negotiatedAt(ctx, device, iface);
+    if (nego.cabled && !nego.up)
+        lines.push('  Kein Link: Beide Seiten sind fest auf unterschiedliche Geschwindigkeiten eingestellt.');
+    const errors = ctx.getPortErrors(device.id, iface.id);
+    lines.push(`  Zähler: CRC-Fehler ${errors.crc} · Late Collisions ${errors.lateCollisions}${link === 'up' && nego.mismatch ? ' (Duplex-Mismatch: Die Zähler steigen mit jedem Frame)' : ''}`);
     return lines;
 }
 function runningConfig(ctx, device) {
@@ -221,11 +202,10 @@ function runningConfig(ctx, device) {
                 lines.push(`set interface ${n} port-security max ${ps.max}`);
             if (ps.violation !== 'shutdown')
                 lines.push(`set interface ${n} port-security violation ${ps.violation}`);
-            if (ps.sticky) {
+            if (ps.sticky)
                 lines.push(`set interface ${n} port-security sticky`);
-                for (const m of ps.macs)
-                    lines.push(`set interface ${n} port-security mac ${m}`);
-            }
+            for (const m of ps.macs)
+                lines.push(`set interface ${n} port-security mac ${m}`);
         }
         if (x.lldpTx === false && x.lldpRx === false)
             lines.push(`set interface ${n} lldp disabled`);
@@ -354,8 +334,12 @@ function runningConfig(ctx, device) {
         lines.push(`set arp-inspection static ${s.ip} mac ${s.mac}${s.vlan ? ` vlan ${s.vlan}` : ''}`);
     return lines;
 }
+/** Best usable NTP source (lowest stratum), or undefined while the clock runs free. */
 function ntpSynced(ctx, device) {
-    return (device.ext?.ntpServers ?? []).find((s) => routeExists(ctx, device, s));
+    return ctx
+        .getNtpSources(device.id)
+        .filter((s) => s.stratum !== undefined)
+        .reduce((best, s) => (!best || s.stratum < best.stratum ? s : best), undefined);
 }
 function clockString(ctx, device) {
     const synced = ntpSynced(ctx, device);
@@ -366,31 +350,32 @@ function clockString(ctx, device) {
     const tz = device.ext?.timezone;
     return `${days[d.getUTCDay()]} ${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC${tz ? ` (Anzeige-Zeitzone ${tz})` : ''}${synced ? '' : ' (nicht synchron)'}`;
 }
+const LOG_LEVEL_NAMES = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
 function showLog(ctx, device) {
-    const synced = Boolean(ntpSynced(ctx, device));
-    const stamp = (offsetSec) => {
-        const d = new Date((synced ? EXT_BOOT_DATE : 0) + offsetSec * 1000);
-        return d.toISOString().replace('T', ' ').slice(0, 19);
-    };
-    const lines = [];
-    let t = 2;
-    for (const iface of device.interfaces) {
-        if (iface.media === 'console' || iface.isSvi || iface.parentId)
-            continue;
-        const st = linkState(ctx, device, iface);
-        if (iface.ext?.blocked)
-            lines.push(`${stamp(t)} ${iface.ext.blocked === 'bpdu-guard' ? 'STP' : 'SECURITY'} error: ${iface.name} gesperrt`);
-        else if (st === 'up')
-            lines.push(`${stamp(t)} LINK notice: ${iface.name} up`);
-        t += 1;
-    }
+    const base = ntpSynced(ctx, device) ? EXT_BOOT_DATE : 0;
     const sys = device.ext?.syslog;
-    const header = [
-        `Puffer: ${sys?.bufferSize ?? 4096} Byte, ab Stufe ${sys?.bufferLevel ?? 6} · Konsole ab Stufe ${sys?.consoleLevel ?? 7}`,
-        `Server: ${(sys?.servers ?? []).map((s) => `${s.ip} (ab ${s.level})`).join(', ') || 'keiner'}`,
+    const size = sys?.bufferSize ?? 4096;
+    const level = sys?.bufferLevel ?? 7;
+    const lines = ctx
+        .getDeviceLog(device.id)
+        .filter((e) => e.level <= level)
+        .map((e) => `${new Date(base + e.timeMs).toISOString().replace('T', ' ').slice(0, 19)} ${e.facility} ${LOG_LEVEL_NAMES[e.level]}: ${e.text}`);
+    // The buffer is a ring: when it is full, the oldest messages go first
+    let used = lines.reduce((sum, l) => sum + l.length + 1, 0);
+    while (lines.length && used > size)
+        used -= lines.shift().length + 1;
+    return [
+        `Puffer: ${size} Byte, Stufe 0 bis ${level} · Konsole: ${sys?.consoleLevel === undefined ? 'aus' : `Stufe 0 bis ${sys.consoleLevel}`}`,
+        `Server: ${(sys?.servers ?? []).map((s) => `${s.ip} (0 bis ${s.level})`).join(', ') || 'keiner'}${sys?.servers.length ? ' · Versand per UDP 514 wird nicht simuliert' : ''}`,
         '',
+        ...(lines.length ? lines : ['(keine Meldungen)']),
     ];
-    return header.concat(lines.length ? lines : ['(keine Meldungen)']);
+}
+function natHints(nat) {
+    return [
+        ...(nat.insideIfaces.length ? [] : ['Noch fehlt die Innenseite: set nat inside <if>']),
+        ...(nat.outsideIface ? [] : ['Noch fehlt die Außenseite: set nat outside <if>']),
+    ];
 }
 function showStpPort(ctx, device, iface) {
     const stp = ctx.getStpState(device.id);
@@ -402,10 +387,38 @@ function showStpPort(ctx, device, iface) {
         `  Linktyp: ${linkOf(ctx, device, iface)?.peerDevice ? 'point-to-point' : '–'}`,
     ];
 }
+/** port1 = first physical switch port, whatever the device calls it (eth0 …). */
+function resolvePortAlias(device, tokens) {
+    if (device.type !== 'switch' && device.type !== 'l3switch')
+        return null;
+    const ports = device.interfaces.filter((i) => i.media !== 'console' && !i.isSvi && !i.parentId);
+    const first = /^(\D+)(\d+)$/.exec(ports[0]?.name ?? '');
+    if (!first || first[1].toLowerCase() === 'port')
+        return null;
+    const shift = (n) => Number(n) - 1 + Number(first[2]);
+    // Free text and ACL values stay untouched
+    const last = tokens[3]?.toLowerCase() === 'description' ? 3 : tokens.length;
+    let note = '';
+    const mapped = tokens.map((t, i) => {
+        const m = i < last ? /^port([1-9]\d{0,3})(?:-([1-9]\d{0,3}))?$/i.exec(t) : null;
+        if (!m || findIface(device, t))
+            return t;
+        const name = `${first[1]}${shift(m[1])}${m[2] ? `-${shift(m[2])}` : ''}`;
+        note = `${t} ist hier ${name}`;
+        return name;
+    });
+    return note ? { line: mapped.join(' '), note } : null;
+}
 /* ------------------------------ main entry ------------------------------ */
 export function execStandardExt(ctx, device, tokens, prompt, core, full) {
     const cmd = (tokens[0] ?? '').toLowerCase();
     const lower = tokens.map((t) => t.toLowerCase());
+    // The lessons count switch ports from 1 (port1, port2 …). Accept that numbering here too.
+    const alias = resolvePortAlias(device, tokens);
+    if (alias) {
+        const r = full(alias.line);
+        return r.ok ? { ...r, lines: [...r.lines, `(${alias.note})`] } : r;
+    }
     // Output filter: <command> | include <text>
     const pipe = tokens.indexOf('|');
     if (pipe > 0) {
@@ -424,6 +437,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(true, [`Konfiguration (${runningConfig(ctx, device).length} Zeilen) nach ${tokens[2]} gesichert.`], prompt);
         }
         dext(device).savedConfig = runningConfig(ctx, device);
+        ctx.saveStartupConfig(device.id);
         ctx.commitChange(device.id, 'Konfiguration gespeichert');
         return out(true, ['Konfiguration gespeichert. Sie gilt auch nach einem Neustart.'], prompt);
     }
@@ -441,6 +455,16 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(true, showInterfacesBrief(ctx, device), prompt);
         }
         if ((rest[0] === 'interface' || rest[0] === 'interfaces') && rest.length === 2) {
+            const lagNo = /^lag(\d+)$/i.exec(tokens[2]);
+            const lag = lagNo && ctx.getLagGroups(device.id).find((g) => g.group === Number(lagNo[1]));
+            if (lag) {
+                const nameOf = (id) => device.interfaces.find((i) => i.id === id)?.name ?? id;
+                return out(true, [
+                    `${lag.name}: ${lag.status === 'up' ? 'up' : lag.status === 'mismatch' ? 'down (Einstellungen passen nicht zusammen)' : 'down'} · ${lag.speedMbps} Mbit/s · Modus ${lag.mode}`,
+                    `  Mitglieder: ${lag.members.map((m) => `${nameOf(m)}${lag.activeMembers.includes(m) ? ' (aktiv)' : lag.suspendedMembers?.includes(m) ? ' (abweichende Einstellung)' : ' (inaktiv)'}`).join(', ')}`,
+                    `  Verteilung: ${device.ext?.lagHash ?? 'src-dst-mac'}`,
+                ], prompt);
+            }
             const iface = findIface(device, tokens[2]);
             if (!iface)
                 return notFound(device, tokens[2], prompt);
@@ -511,16 +535,20 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(true, lines, prompt);
         }
         if (target === 'ntp' || target === 'ntp status' || target === 'ntp associations') {
-            const servers = device.ext?.ntpServers ?? [];
-            if (servers.length === 0)
+            const sources = ctx.getNtpSources(device.id);
+            if (sources.length === 0)
                 return out(true, ['Kein NTP-Server konfiguriert. Uhr läuft frei (nicht synchron).'], prompt);
             const synced = ntpSynced(ctx, device);
-            const lines = [`Synchron: ${synced ? `ja · Stratum 2 · Quelle ${synced}` : 'nein (Server nicht erreichbar)'}`, '', '  Server     Ref.  Stratum  Poll  Delay'];
-            for (const s of servers) {
-                const ok = routeExists(ctx, device, s);
-                lines.push(`${s === synced ? '*' : ' '} ${s.padEnd(9)}  ${ok ? 'GPS ' : '–   '}  ${ok ? '1      ' : '16     '}  64 s  ${ok ? '1,52 ms' : '–'}`);
+            const lines = [
+                synced ? `Synchron: ja · Stratum ${synced.stratum + 1} · Quelle ${synced.ip}` : 'Synchron: nein (keine nutzbare Zeitquelle)',
+                '',
+                '  Server           Stratum  Zustand',
+            ];
+            for (const s of sources) {
+                const state = s === synced || s.ip === synced?.ip ? 'aktuelle Quelle' : !s.reachable ? 'nicht erreichbar' : s.stratum === undefined ? 'selbst nicht synchron' : 'Reserve';
+                lines.push(`${s.ip === synced?.ip ? '*' : ' '} ${s.ip.padEnd(15)}  ${String(s.stratum ?? 16).padEnd(7)}  ${state}`);
             }
-            lines.push('  * = aktuell genutzte Quelle');
+            lines.push('  * = aktuell genutzte Quelle · Stratum 16 = nicht synchron');
             return out(true, lines, prompt);
         }
         if (target === 'clock')
@@ -559,17 +587,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             const ds = device.ext?.dhcpSnooping;
             if (!ds?.enabled)
                 return out(true, ['DHCP Snooping ist aus: keine Binding-Tabelle.'], prompt);
-            const rows = [];
-            for (const dev of ctx.getAllDevices()) {
-                for (const l of ctx.getDhcpLeases(dev.id)) {
-                    const host = ctx.getAllDevices().find((d) => d.interfaces.some((i) => i.mac === l.mac));
-                    const port = host ? ctx.getLinksForDevice(host.id).find((x) => host.interfaces.find((i) => i.id === x.localIfaceId)?.mac === l.mac) : undefined;
-                    const local = port && port.peerDevice?.id === device.id ? device.interfaces.find((i) => i.id === port.peerIfaceId) : undefined;
-                    if (!local)
-                        continue;
-                    rows.push(`${l.mac}  ${l.ip.padEnd(15)}  ${String(Math.max(0, Math.round((l.expiresAtMs - ctx.getTime()) / 1000))).padEnd(6)}  ${String(local.accessVlan ?? 1).padEnd(4)}  ${local.name}`);
-                }
-            }
+            const rows = ctx.getSnoopBindings(device.id).map((b) => `${b.mac}  ${b.ip.padEnd(15)}  ${String(Math.round((b.expiresAtMs - ctx.getTime()) / 1000)).padEnd(6)}  ${String(b.vlan).padEnd(4)}  ${device.interfaces.find((i) => i.id === b.ifaceId)?.name ?? b.ifaceId}`);
             return out(true, ['MAC                IP               Rest-s  VLAN  Port', ...(rows.length ? rows : ['(noch keine Einträge: Clients holen sich erst eine Adresse per DHCP)'])], prompt);
         }
         if (target === 'dhcp-snooping') {
@@ -665,7 +683,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(ok, lines, prompt);
         }
         if (cmd !== 'set')
-            return null;
+            return existing && lower[3] === 'port-security' ? execDelete(ctx, device, tokens, prompt) : null;
         if (!existing) {
             // Let the core handle auto-created subinterfaces and SVIs; otherwise list real ports
             if (lower[3] === 'ip' && (/\.\d+$/.test(name) || /^vlan\d+$/i.test(name)))
@@ -677,6 +695,16 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
         const val = lower[4];
         const isSwitch = device.type === 'switch' || device.type === 'l3switch';
         const switchOnly = () => out(false, [`"${prop}" gibt es nur auf Switch-Ports.`], prompt);
+        if (prop === 'up' && iface.ext?.blocked) {
+            const r = core(tokens.join(' '));
+            const locked = iface.ext?.blocked;
+            if (!r.ok || !locked)
+                return r;
+            return out(false, [
+                `${iface.name} bleibt gesperrt: Die Ursache besteht noch.`,
+                locked === 'bpdu-guard' ? 'BPDU Guard hat sofort wieder eine BPDU gehört. Erst den Switch am Port abziehen, dann freigeben.' : 'Port Security hat den Port sofort wieder gesperrt.',
+            ], prompt);
+        }
         if (prop === 'description') {
             const text = unquote(tokens.slice(4));
             if (!text || text.toLowerCase() === 'none')
@@ -687,14 +715,19 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(true, [`${iface.name}: Beschreibung ${text && text !== 'none' ? `"${text}"` : 'entfernt'}.`], prompt);
         }
         if (prop === 'speed') {
+            const max = linkOf(ctx, device, iface)?.link.speedMbps ?? iface.speedMbps ?? 1000;
             if (val === 'auto')
                 delete iext(iface).speed;
+            else if (val && /^(10|100|1000|2500|10000)$/.test(val) && Number(val) > max)
+                return out(false, [`${iface.name} schafft hier höchstens ${max} Mbit/s.`], prompt);
             else if (val && /^(10|100|1000|2500|10000)$/.test(val))
                 iext(iface).speed = Number(val);
             else
                 return out(false, ['Verwendung: set interface <if> speed auto|10|100|1000|10000'], prompt);
-            ctx.commitChange(device.id, `Speed ${iface.name}`);
-            return out(true, [`${iface.name}: Speed ${val === 'auto' ? 'automatisch' : `${val} Mbit/s fest`}.`], prompt);
+            ctx.commitChange(device.id, `Speed ${iface.name}`, true);
+            const n = negotiatedAt(ctx, device, iface);
+            const warn = n.cabled && !n.up ? ['Kein Link mehr: Die Gegenstelle ist fest auf eine andere Geschwindigkeit eingestellt.'] : [];
+            return out(true, [`${iface.name}: Speed ${val === 'auto' ? 'automatisch' : `${val} Mbit/s fest`}.`, ...warn], prompt);
         }
         if (prop === 'duplex') {
             if (val !== 'auto' && val !== 'full' && val !== 'half')
@@ -704,7 +737,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             else
                 iext(iface).duplex = val;
             ctx.commitChange(device.id, `Duplex ${iface.name}`);
-            const warn = duplexMismatch(ctx, device, iface) ? ['Achtung: Die Gegenstelle arbeitet anders. Duplex-Mismatch, siehe Zähler in "show interface".'] : [];
+            const warn = negotiatedAt(ctx, device, iface).mismatch ? ['Achtung: Die Gegenstelle arbeitet anders. Duplex-Mismatch, siehe Zähler in "show interface".'] : [];
             return out(true, [`${iface.name}: Duplex ${val === 'auto' ? 'automatisch' : val}.`, ...warn], prompt);
         }
         if (prop === 'stp') {
@@ -836,7 +869,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
                 return out(false, [`Verwendung: set interface <if> ${prop} trust|untrust|rate-limit <n>`], prompt);
             }
             ctx.commitChange(device.id, `${prop} ${iface.name}`);
-            return out(true, [`${iface.name}: ${isDs ? 'DHCP Snooping' : 'ARP Inspection'} ${val === 'rate-limit' ? `höchstens ${tokens[5]} Pakete/s` : val === 'trust' ? 'vertraut (trusted)' : 'nicht vertraut'}.`], prompt);
+            return out(true, [`${iface.name}: ${isDs ? 'DHCP Snooping' : 'ARP Inspection'} ${val === 'rate-limit' ? `höchstens ${tokens[5]} Pakete/s (gespeichert, das Limit wird nicht simuliert)` : val === 'trust' ? 'vertraut (trusted)' : 'nicht vertraut'}.`], prompt);
         }
         if (prop === 'ipv6' && lower[5] === 'link-local') {
             const addr = tokens[4];
@@ -850,7 +883,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
         return null;
     }
     if (cmd !== 'set')
-        return null;
+        return execDelete(ctx, device, tokens, prompt);
     /* ---------------------------- device level ---------------------------- */
     if (sub === 'ospf' && lower[2] === 'reference-bandwidth') {
         const v = Number(tokens[3]);
@@ -891,7 +924,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             if (!r.ok)
                 return out(false, [r.error ?? 'Fehler.'], prompt);
             ctx.commitChange(device.id, 'NAT masquerade');
-            const hint = nat.outsideIface ? [] : ['Noch fehlt die Außenseite: set nat outside <if>'];
+            const hint = natHints(nat);
             return out(true, [`PAT (masquerade) für ${cidr}: Absender werden zur Adresse der Außenschnittstelle.`, ...hint], prompt);
         }
         const inside = tokens[3];
@@ -905,7 +938,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
         if (!r.ok)
             return out(false, [r.error ?? 'Fehler.'], prompt);
         ctx.commitChange(device.id, 'statisches NAT');
-        return out(true, [`Statisches NAT: ${inside} ↔ ${outside} (1:1, von außen erreichbar).`], prompt);
+        return out(true, [`Statisches NAT: ${inside} ↔ ${outside} (1:1, von außen erreichbar).`, ...natHints(nat)], prompt);
     }
     if (sub === 'dhcp') {
         if (lower[2] === 'exclude' && tokens[3]) {
@@ -991,7 +1024,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
             return out(false, ['IPv6-Forwarding gibt es nur auf Routern und L3-Switches.'], prompt);
         dext(device).ipv6Forwarding = lower[3] === 'enable';
         ctx.commitChange(device.id, 'IPv6-Forwarding', true);
-        return out(true, [lower[3] === 'enable' ? 'IPv6-Forwarding an: Das Gerät routet IPv6 und sendet Router Advertisements.' : 'IPv6-Forwarding aus: kein IPv6-Routing, keine Router Advertisements.'], prompt);
+        return out(true, [lower[3] === 'enable' ? 'IPv6-Forwarding an: Das Gerät routet IPv6 und kündigt das /64-Netz jeder IPv6-Schnittstelle per Router Advertisement an.' : 'IPv6-Forwarding aus: kein IPv6-Routing, keine Router Advertisements.'], prompt);
     }
     if (sub === 'lag' && lower[2] === 'hash') {
         const modes = ['src-mac', 'dst-mac', 'src-dst-mac', 'src-ip', 'dst-ip', 'src-dst-ip'];
@@ -1164,8 +1197,8 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
         const e = dext(device);
         e.ntpServers = Array.from(new Set([...(e.ntpServers ?? []), tokens[3]]));
         ctx.commitChange(device.id, 'NTP');
-        const reach = routeExists(ctx, device, tokens[3]);
-        return out(true, [`NTP-Server ${tokens[3]} eingetragen.${reach ? '' : ' Noch keine Route dorthin: Die Uhr bleibt unsynchron.'}`], prompt);
+        const source = ctx.getNtpSources(device.id).find((s) => s.ip === tokens[3]);
+        return out(true, [`NTP-Server ${tokens[3]} eingetragen.${source?.stratum !== undefined ? '' : source?.reachable ? ' Das Gerät dort ist selbst nicht synchron.' : ' Noch nicht erreichbar: Die Uhr bleibt unsynchron.'}`], prompt);
     }
     if (sub === 'dhcp-snooping') {
         const e = dext(device);
@@ -1177,7 +1210,7 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
         else
             return out(false, ['Verwendung: set dhcp-snooping enable|disable | vlan <id>'], prompt);
         ctx.commitChange(device.id, 'DHCP Snooping');
-        return out(true, [`DHCP Snooping ${ds.enabled ? 'an' : 'aus'} · VLANs ${ds.vlans.join(',') || '–'}.`], prompt);
+        return out(true, [`DHCP Snooping ${ds.enabled ? 'an' : 'aus'} · VLANs ${ds.vlans.join(',') || '–'}.`, ...(ds.enabled && !ds.vlans.length ? ['Noch ohne Wirkung: set dhcp-snooping vlan <id>'] : [])], prompt);
     }
     if (sub === 'arp-inspection') {
         const e = dext(device);
@@ -1202,12 +1235,78 @@ export function execStandardExt(ctx, device, tokens, prompt, core, full) {
     }
     return null;
 }
+/** delete … for everything the extensions can set as a list entry; null = the core handles it. */
+function execDelete(ctx, device, tokens, prompt) {
+    const [, area = '', kind = '', ...rest] = tokens.map((t) => t.toLowerCase());
+    const e = device.ext ?? {};
+    const finish = (label, found) => {
+        if (!found)
+            return out(false, [`${label}: kein solcher Eintrag.`], prompt);
+        ctx.commitChange(device.id, `${label} entfernt`);
+        return out(true, [`${label} entfernt.`], prompt);
+    };
+    /** Remove matching entries from an array in place. */
+    const drop = (list, match) => {
+        const before = list?.length ?? 0;
+        for (let i = before - 1; i >= 0; i--)
+            if (match(list[i]))
+                list.splice(i, 1);
+        return (list?.length ?? 0) < before;
+    };
+    const sameNet = (a, b) => {
+        const x = parseCidr(a);
+        const y = parseCidr(b ?? '');
+        return Boolean(x && y && x.network === y.network && x.prefix === y.prefix);
+    };
+    if (area === 'interface' || area === 'if') {
+        const iface = findIface(device, tokens[2]);
+        if (!iface || rest[1] !== 'mac' || !rest[2])
+            return out(false, ['Verwendung: delete interface <if> port-security mac <mac>'], prompt);
+        return finish(`${iface.name}: sichere MAC ${rest[2]}`, drop(iface.ext?.portSecurity?.macs, (m) => m.toLowerCase() === rest[2]));
+    }
+    if (area === 'vrrp')
+        return finish(`VRRP-Gruppe ${kind}`, drop(e.vrrp, (g) => String(g.group) === kind));
+    if (area === 'nat' && kind === 'static')
+        return finish(`Statisches NAT ${rest[0] ?? ''}`, drop(e.natStatic, (m) => m.inside === rest[0] && (!rest[1] || m.outside === rest[1])));
+    if (area === 'nat' && kind === 'source') {
+        const found = drop(e.natSources, (n) => sameNet(n, rest[0]));
+        // An empty source list would mean "every inside host": switch PAT off instead
+        if (found && !e.natSources.length && !e.natStatic?.length && device.nat) {
+            ctx.configureNat(device.id, { ...device.nat, insideIfaces: device.nat.insideIfaces.slice(), enabled: false });
+        }
+        const r = finish(`PAT-Quelle ${rest[0] ?? ''}`, found);
+        if (found && !e.natSources.length && device.nat?.enabled)
+            r.lines.push('Ohne Quellnetz gilt PAT jetzt für alle Hosts hinter "nat inside".');
+        return r;
+    }
+    if (area === 'ntp' && kind === 'server')
+        return finish(`NTP-Server ${rest[0] ?? ''}`, drop(e.ntpServers, (s) => s === rest[0]));
+    if (area === 'syslog' && kind === 'server')
+        return finish(`Syslog-Server ${rest[0] ?? ''}`, drop(e.syslog?.servers, (s) => s.ip === rest[0]));
+    if (area === 'user')
+        return finish(`Benutzer ${tokens[2] ?? ''}`, drop(e.users, (u) => u.name === tokens[2]));
+    if (area === 'management' && kind === 'allow')
+        return finish(`Verwaltung von ${rest[0] ?? ''}`, drop(e.management?.allow, (n) => sameNet(n, rest[0])));
+    if (area === 'dhcp' && kind === 'exclude')
+        return finish(`DHCP-Ausnahme ${rest[0] ?? ''}`, drop(e.dhcpExcluded, (ip) => ip === rest[0]));
+    if (area === 'dhcp' && kind === 'pool') {
+        const r = ctx.removeDhcpPool(device.id, tokens[3] ?? '');
+        return out(r.ok, [r.ok ? `DHCP-Pool ${tokens[3]} entfernt.` : r.error ?? 'Fehler.'], prompt);
+    }
+    if (area === 'dhcp-snooping' && kind === 'vlan')
+        return finish(`DHCP Snooping in VLAN ${rest[0] ?? ''}`, drop(e.dhcpSnooping?.vlans, (v) => String(v) === rest[0]));
+    if (area === 'arp-inspection' && kind === 'vlan')
+        return finish(`ARP Inspection in VLAN ${rest[0] ?? ''}`, drop(e.arpInspection?.vlans, (v) => String(v) === rest[0]));
+    if (area === 'arp-inspection' && kind === 'static')
+        return finish(`Statischer ARP-Eintrag ${rest[0] ?? ''}`, drop(e.arpInspection?.static, (s) => s.ip === rest[0]));
+    return null;
+}
 export const EXT_HELP_LINES = [
     '',
     'Weitere Befehle:',
     '  show interfaces brief | show interface <if>   Kurzübersicht / Details mit Speed, Duplex, Zählern',
     '  show config | show config saved | save config Laufende / gespeicherte Konfiguration, speichern',
-    '  set interface <if|port1-4|lag1> ...           Bereiche und LAG-Interfaces',
+    '  set interface <if|eth0-3|lag1> ...           Bereiche und LAG-Interfaces',
     '  set interface <if> description|speed|duplex   Beschreibung, Speed, Duplex',
     '  set interface <if> stp edge|bpdu-guard        Edge-Port, BPDU Guard (show stp <if>)',
     '  set interface <if> port-security ...          enable|max <n>|sticky|violation <r>|mac <mac>',
@@ -1224,4 +1323,8 @@ export const EXT_HELP_LINES = [
     '  set management telnet|ssh disable|enable ...  Zugang absichern · show management',
     '  set syslog server <ip> level <n> · set ntp server <ip>  · show log|ntp|clock',
     '  set dhcp-snooping … · set arp-inspection …    Schutz vor fremden DHCP-Servern und ARP-Spoofing',
+    '  delete vrrp <grp> | nat static|source … | ntp server <ip> | syslog server <ip> | user <name>',
+    '  delete dhcp pool|exclude … | dhcp-snooping vlan <id> | arp-inspection vlan|static … | management allow <cidr>',
+    '',
+    'Switch-Ports heißen im Simulator eth0, eth1 … port1 aus den Lektionen ist der erste Port (eth0).',
 ];

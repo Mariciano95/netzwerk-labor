@@ -345,6 +345,8 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
     st.due = performance.now() + ms;
     st.timer = setTimeout(() => {
       if (!st.playing) return;
+      // Auf langsamen Geräten läuft die Szene nach: erst weiter, wenn das Paket angekommen ist
+      if (stage && st.view === 'net' && stage.active && !stage.staticFrame && stage.t < stage.restAt - 0.61) { schedule(150); return; }
       if (st.i >= st.p.packets.length - 1) { stop(); return; }
       select(st.i + 1, { push: false, forcePlay: true });
       schedule();

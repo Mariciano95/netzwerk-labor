@@ -319,7 +319,7 @@ function buildLabDhcpNatTopology() {
     r1.routes = [{ dst: '0.0.0.0', mask: '0.0.0.0', nextHop: '203.0.113.1' }];
     // Intentional Fault 1: No DHCP pool configured on R1!
     r1.dhcpPools = [];
-    // Intentional Fault 2: NAT/PAT overload is disabled!
+    // Intentional Fault 2: NAT/PAT is disabled!
     r1.nat = {
         enabled: false,
         insideIfaces: ['eth0'],
@@ -917,14 +917,14 @@ const BASE_LABS = [
         id: 'lab-dhcp-nat',
         topic: 'dienste',
         title: 'DHCP, DNS & NAT/PAT ins Internet',
-        subtitle: 'Automatische Client-Konfiguration & PAT-Overload auf R1',
+        subtitle: 'Automatische Client-Konfiguration & PAT auf R1',
         difficulty: 'Mittel',
         durationMin: 15,
         relatedLessons: ['dhcp', 'dns', 'nat'],
         scenario: 'Ein neuer Arbeitsplatz-PC (PC1) ist auf DHCP eingestellt, erhält aber noch keine IP-Adresse aus dem LAN 192.168.50.0/24. Außerdem soll PC1 den externen Web- und DNS-Server Server1 (8.8.8.8, Hostname portal.schule.local) hinter dem ISP erreichen — der ISP routet jedoch keine privaten RFC-1918-Adressen zurück.',
         tasks: [
             'Richte auf R1 einen DHCP-Pool für 192.168.50.0/24 ein (z. B. 192.168.50.100–192.168.50.200) mit Gateway 192.168.50.1 und DNS-Server 8.8.8.8.',
-            'Aktiviere auf R1 NAT/PAT (Overload) mit Inside-Interface eth0 und Outside-Interface eth1.',
+            'Aktiviere auf R1 NAT/PAT (Masquerade) mit Inside-Interface eth0 und Outside-Interface eth1.',
             'Beziehe auf PC1 eine IP per DHCP (z. B. im Terminal "dhclient" oder im Konfig-Reiter) und prüfe DNS-Auflösung (portal.schule.local) sowie HTTP-Zugriff (TCP Port 80) auf 8.8.8.8.',
         ],
         hints: [

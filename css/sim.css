@@ -994,7 +994,7 @@
     scrollbar-width: none;
   }
   .sim-tabs .pe-seg::-webkit-scrollbar { display: none; }
-  .sim-tabs .pe-seg button { flex: 1 0 auto; padding: 6px 8px; }
+  .sim-tabs .pe-seg button.sim-tab, .sim-tabs .pe-seg button[role="tab"] { flex: 1 0 auto; padding: 6px 8px; }
 }
 
 .sim-tabs .pe-seg button {
@@ -1401,7 +1401,7 @@
 }
 
 .sim-term-input::placeholder {
-  color: #71717a;
+  color: #a1a1aa;
 }
 
 .sim-term-in:focus-within {
@@ -5082,4 +5082,18 @@
   .src .sim-lab-cta:hover {
     transform: none;
   }
+}
+
+/* ---------- Handy: Terminal, Zoomleiste, Beschriftungen ---------- */
+.sim-lbl-scale { transform: translate(0, 21px) scale(var(--lbl, 1)) translate(0, -21px); }
+.sim-pi-overlay { scroll-margin-top: 64px; }
+.sim-pi-overlay:focus { outline: none; }
+.sim-pi-overlay:focus-visible, .sim-log-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (max-width: 720px) {
+  .sim-term-chips { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .sim-term-chips::-webkit-scrollbar { display: none; }
+  .sim-chip-cmd, .sim-cmd-chip { flex: 0 0 auto; min-height: 40px; padding: 4px 11px; font-size: 12px; white-space: nowrap; }
+  .sim-filter-pill, .sim-rack-ctrl-btn { min-height: 36px; }
+  .sim-legend { top: 72px; }
+  .sim-canvas-hint { top: 72px; max-width: calc(100% - 20px); z-index: 5; }
 }

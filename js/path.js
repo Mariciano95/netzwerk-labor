@@ -60,8 +60,8 @@ export const PATH = [
     predict: { q: 'Wie viele nutzbare Hostadressen hat ein /26?',
       a: '62. Ein /26 hat 64 Adressen; Netz- und Broadcastadresse sind nicht nutzbar.' },
     mistake: 'Netz- oder Broadcastadresse an ein Gerät vergeben.',
-    practice: { href: '#/sim/lab/lab-subnetting', label: 'Simulator-Lab „Subnetting & Statisches Routing“',
-      text: 'Finde die falsche Subnetzmaske und die fehlende Rückroute. Notiere vor jeder Änderung, was du erwartest.' },
+    practice: { href: '#/ueben/rechnen', label: 'Üben: Subnetze rechnen',
+      text: 'Rechne, bis zehn Aufgaben hintereinander stimmen. Schreib bei jedem Fehler die Blockgröße dazu.' },
     check: [
       'Netzadresse, Broadcast, ersten und letzten Host aus IP und Präfix bestimmen',
       'Die Blockgröße eines Präfixes im Kopf bestimmen',
@@ -93,7 +93,7 @@ export const PATH = [
       'Größe und Inhalt des 802.1Q-Tags nennen',
       'Begründen, warum zwischen VLANs geroutet werden muss',
       'Erklären, wie die Root Bridge gewählt wird',
-      'Den Zweck von PortFast und BPDU Guard nennen',
+      'Den Zweck von Edge-Port und BPDU Guard nennen',
     ],
     challenge: { q: 'Wie viele VLAN-IDs lassen sich mit 12 Bit darstellen, und welche sind nutzbar?',
       a: '4096 Werte (0 bis 4095). 0 und 4095 sind reserviert, nutzbar sind 1 bis 4094.' },
@@ -109,6 +109,7 @@ export const PATH = [
     practice: { href: '#/sim/sandbox', label: 'Simulator-Sandkasten',
       text: 'Lade eine Vorlage mit mehreren Routern, pinge quer durchs Netz und lösche dann absichtlich eine Route. Finde mit Traceroute, wo das Paket hängen bleibt.' },
     extras: [
+      { href: '#/sim/lab/lab-subnetting', label: 'Simulator-Lab „Subnetting & Statisches Routing“' },
       { href: '#/sim/preset/three-routers', label: 'Vorlage „Statisches Multi-Hop-Routing“' },
       { href: '#/sim/lab/lab-intervlan', label: 'Simulator-Lab „Inter-VLAN-Routing (ROAS)“' },
     ],
@@ -157,7 +158,6 @@ export const PATH = [
       text: 'Löse das Lab. Ändere danach absichtlich den DNS-Server im DHCP-Pool, hole die Adresse neu und beobachte, welcher Test scheitert und welcher noch klappt.' },
     extras: [
       { href: '#/ladezeit', label: 'Ladezeit-Labor: DNS → TCP → TLS → HTTP' },
-      { href: '#/sim/lab/lab-ssh', label: 'Simulator-Lab „Fernzugriff nur per SSH“' },
     ],
     check: [
       'Die vier DHCP-Nachrichten in der richtigen Reihenfolge nennen',
@@ -179,6 +179,9 @@ export const PATH = [
     mistake: 'Eine allgemeine Regel vor eine spezielle setzen. Die erste passende Regel gilt, die spezielle wird nie erreicht.',
     practice: { href: '#/sim/lab/lab-ospf-acl', label: 'Simulator-Lab „OSPF & ACL-Troubleshooting“',
       text: 'Finde die Regel, die zu viel blockiert. Vertausche danach absichtlich zwei Regeln und sage vorher, was sich ändert.' },
+    extras: [
+      { href: '#/sim/lab/lab-ssh', label: 'Simulator-Lab „Fernzugriff nur per SSH“' },
+    ],
     check: [
       'Standard- und erweiterte ACL unterscheiden',
       'First Match und implizites deny erklären',
@@ -186,8 +189,8 @@ export const PATH = [
       'Erklären, wogegen DHCP Snooping schützt',
       'Gehashte und Klartext-Passwörter in einer Konfiguration unterscheiden',
     ],
-    challenge: { q: 'Wie lautet die Wildcard-Maske für 192.168.10.0/26?',
-      a: '0.0.0.63 (255.255.255.255 minus 255.255.255.192).' },
+    challenge: { q: 'Eine Regel soll genau die Adressen 192.168.10.0 bis 192.168.10.63 treffen. Welches Präfix schreibst du?',
+      a: '192.168.10.0/26. Ein /26 umfasst 64 Adressen.' },
   },
   {
     n: '09', weeks: 'Woche 10',
@@ -233,21 +236,21 @@ export const PLACEMENT = [
   },
   {
     n: '03',
-    q: 'In welchem Subnetz liegt die Host-Adresse 192.168.10.77/27?',
+    q: 'In welchem Subnetz liegt die Host-Adresse 192.168.10.140/26?',
     opts: [
-      '192.168.10.64/27 (Broadcast .95)',
-      '192.168.10.32/27 (Broadcast .63)',
-      '192.168.10.64/27 (Broadcast .127)',
+      '192.168.10.128/26 (Broadcast .191)',
+      '192.168.10.64/26 (Broadcast .127)',
+      '192.168.10.128/26 (Broadcast .255)',
     ],
     ok: 0,
-    why: 'Ein /27 hat Maske .224 und Blockgröße 32 (0, 32, 64, 96 …) → Netz .64, Broadcast .95.',
+    why: 'Ein /26 hat Maske .192 und Blockgröße 64 (0, 64, 128, 192) → Netz .128, Broadcast .191.',
   },
   {
     n: '04',
     q: 'Wozu dient das 802.1Q-Tag auf einem Switch-Trunk?',
     opts: [
       'Es verschlüsselt den Datenverkehr zwischen zwei Switches',
-      'Es markiert Frames mit ihrer 12-Bit-VLAN-ID über eine gemeinsame Leitung',
+      'Es markiert Frames mit der Nummer ihres VLANs',
       'Es blockiert redundante Pfade gegen Layer-2-Schleifen',
     ],
     ok: 1,
@@ -276,7 +279,7 @@ export const PLACEMENT = [
     q: 'Ein Client kann 9.9.9.9 anpingen, aber „beispiel.de“ nicht auflösen. Was prüfst du zuerst?',
     opts: [
       'Das Standard-Gateway auf dem Client',
-      'Die DNS-Konfiguration und Erreichbarkeit von Port 53',
+      'Den DNS-Server auf dem Client',
       'Die Duplex-Einstellung am Access-Port',
     ],
     ok: 1,
@@ -295,7 +298,7 @@ export const PLACEMENT = [
   },
   {
     n: '09',
-    q: 'Welcher HTTP-Statuscode einer REST-API heißt „angemeldet, aber für diese Ressource nicht berechtigt“?',
+    q: 'Welcher HTTP-Statuscode einer REST-API passt, wenn du angemeldet bist, dir aber das Recht für diese Ressource fehlt?',
     opts: ['401 Unauthorized', '404 Not Found', '403 Forbidden'],
     ok: 2,
     why: '401 bedeutet: nicht oder ungültig angemeldet. 403 bedeutet: Der Server hat die Anfrage verstanden, verweigert sie aber. Bei einer REST-API heißt das typischerweise, dass die Anmeldung für diese Ressource keine Berechtigung hat.',

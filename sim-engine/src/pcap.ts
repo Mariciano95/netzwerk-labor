@@ -83,6 +83,7 @@ export interface WireIpv4Input {
   natTranslated?: string;
   icmp?: WireIcmpInput;
   dhcp?: WireDhcpInput;
+  ident?: number;
   dns?: WireDnsInput;
   tcp?: WireTcpInput;
   ospf?: WireOspfInput;
@@ -447,7 +448,7 @@ function encodeDhcpPayload(dhcp: WireDhcpInput): Uint8Array {
   buf[2] = 6; // HLEN
   buf[3] = 0; // HOPS
   writeU32(buf, 4, dhcp.xid >>> 0);
-  writeU16(buf, 10, dhcp.msgType === 'discover' ? 0x8000 : 0x0000); // Broadcast flag
+  // Flags stay 0: the clients accept unicast answers, and OFFER / ACK go to their MAC (RFC 2131 §4.1)
   if (!isRequest && dhcp.offeredIp && isValidIpv4(dhcp.offeredIp)) {
     buf.set(parseIpv4Bytes(dhcp.offeredIp), 16); // yiaddr: only in OFFER / ACK
   }
@@ -819,7 +820,7 @@ export function encodeWireFrame(frame: WireFrameInput): Uint8Array {
     hdr[0] = 0x45; // Version 4, IHL 5 (20 bytes)
     hdr[1] = 0x00; // DSCP/ECN
     writeU16(hdr, 2, totalLen);
-    writeU16(hdr, 4, packetNumFromId(frame.id));
+    writeU16(hdr, 4, frame.ipv4?.ident ?? packetNumFromId(frame.id));
     writeU16(hdr, 6, 0x4000); // Don't Fragment (DF)
     hdr[8] = ip.ttl & 0xff;
     hdr[9] = ipProto;

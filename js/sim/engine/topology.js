@@ -2079,7 +2079,7 @@ export const STARTER_TOPOLOGIES = [
     {
         id: 'dhcp-dns-nat',
         title: 'DHCP, DNS & NAT/PAT',
-        subtitle: 'DORA · PAT-Overload · web.schule.local',
+        subtitle: 'DORA · PAT · web.schule.local',
         desc: 'PC1 bezieht seine IP per DHCP (DORA) von R1, R1 übersetzt das private LAN per NAT/PAT auf 203.0.113.2 ins ISP-Netz, und Server1 (8.8.8.8) löst web.schule.local per DNS auf.',
         topology: buildDhcpDnsNatTopology(),
     },

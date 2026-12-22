@@ -19,6 +19,7 @@ import type {
   ChannelMode,
   CliDialectId,
   CliResult,
+  DeviceLogEntry,
   DeviceSpec,
   DhcpLease,
   DhcpPoolSpec,
@@ -32,6 +33,9 @@ import type {
   MacEntry,
   NatConfig,
   NatTranslation,
+  NtpSource,
+  PortErrorCounters,
+  SnoopBinding,
   OpResult,
   OspfConfig,
   OspfNeighbor,
@@ -122,6 +126,12 @@ export interface CliContext {
   getVrrpStatus(deviceId: string): VrrpGroupStatus[];
   getLldpNeighbors(deviceId: string): LldpNeighbor[];
   getPortSecurityDynamic(deviceId: string, ifaceId: string): string[];
+  saveStartupConfig(deviceId: string): void;
+  removeDhcpPool(deviceId: string, name: string): OpResult;
+  getDeviceLog(deviceId: string): DeviceLogEntry[];
+  getNtpSources(deviceId: string): NtpSource[];
+  getSnoopBindings(deviceId: string): SnoopBinding[];
+  getPortErrors(deviceId: string, ifaceId: string): PortErrorCounters;
 }
 
 export interface CliDialect {

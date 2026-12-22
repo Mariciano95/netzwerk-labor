@@ -184,6 +184,11 @@ export class Stage {
     });
     this.controls.addEventListener('end', () => {
       this.canvas.classList.remove('orbiting');
+      // Zoomed back out: undo the panning, so the scene is centred again
+      if (this.def?.type === 'net' && this.camera.zoom <= 1.02 && !this.cameraTween?.pose) {
+        const back = this.wantTarget.clone().sub(this.controls.target);
+        if (back.length() > 0.05) { this.controls.target.add(back); this.camera.position.add(back); }
+      }
       // After a rotation, frame the devices for the new viewing direction (the auto-framing
       // measured them along the old one, so devices could end up outside the stage)
       if (this.def?.type !== 'net' || !this.dir) return;
@@ -200,19 +205,21 @@ export class Stage {
     });
 
     let down = null;
+    this._abort = new AbortController();
+    const { signal } = this._abort;
     // Touch-Scroll über der Bühne schützen: OrbitControls erst bei aktivem .orbit zulassen
     this.host.addEventListener('pointerdown', (e) => {
       if (e.target === this.canvas && e.pointerType === 'touch' && !this._touchOrbit) {
         if (e.isPrimary) down = [e.clientX, e.clientY];
         e.stopImmediatePropagation();
       }
-    }, { capture: true });
+    }, { capture: true, signal });
     this.canvas.addEventListener('pointerdown', (e) => { if (e.isPrimary) down = [e.clientX, e.clientY]; else down = null; });
     this.host.addEventListener('pointerup', (e) => {
       if (e.target === this.canvas && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5) this.pick(e);
       down = null;
-    });
-    this.host.addEventListener('pointercancel', () => { down = null; });
+    }, { signal });
+    this.host.addEventListener('pointercancel', () => { down = null; }, { signal });
     this.canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || e.buttons) return;
       const dev = this.hit(e, this.hoverMeshes)?.object.userData.device;
@@ -305,6 +312,7 @@ export class Stage {
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
   }
   dispose() {
+    this._abort?.abort();
     this._stopLoop();
     this._ro?.disconnect();
     this._mro?.disconnect();
@@ -897,11 +905,12 @@ export class Stage {
     }
     for (const L of def.links) {
       const [a, b, o = {}] = L;
-      const A = this.dev[a].g.position, B = this.dev[b].g.position;
+      const lane = this.laneOf(a, b, o.off);
+      const A = this.dev[a].g.position.clone().add(lane), B = this.dev[b].g.position.clone().add(lane);
       const curve = new THREE.LineCurve3(new THREE.Vector3(A.x, 0.07, A.z), new THREE.Vector3(B.x, 0.07, B.z));
       const KIND = { utp: ['#7d93ad', 0.05], fiber: ['#e8a33a', 0.045], trunk: ['#46464b', 0.075], console: ['#7fb3d5', 0.035] };
       const [base, rad] = KIND[o.kind] || [C.cable, 0.045];
-      const link = { a, b, heat: 0, base, level: 1 };
+      const link = { a, b, key: o.key, off: o.off, A, B, heat: 0, base, level: 1 };
       const mat = this.waveToon(base, link, A, B);
       // Rohr bleibt grob (Welle wird im Fragment berechnet) – gleiche Dreieckszahl wie zuvor
       const mesh = this.part(new THREE.TubeGeometry(curve, 8, rad, 10), mat, { edges: 0 });
@@ -914,16 +923,27 @@ export class Stage {
       // Port labels keep a minimum distance from the device body, so on short links
       // (and narrow screens) they sit on the cable instead of on top of the switch
       const len = Math.hypot(B.x - A.x, B.z - A.z) || 1;
-      const portT = (base) => (this.w && this.w < 560 ? 0.47 : Math.min(0.45, Math.max(base, 1.3 / len)));
+      const portT = (base) => Math.min(this.w && this.w < 560 ? 0.38 : 0.45, Math.max(base, 1.3 / len));
       if (o.pa) link.ta = this.tag(o.pa, 'port', (v) => v.copy(A).lerp(B, portT(0.3)).setY(0.1));
       if (o.pb) link.tb = this.tag(o.pb, 'port', (v) => v.copy(B).lerp(A, portT(0.26)).setY(0.1), 0, 0);
+      // Kabel merken: Schilder weichen nur entlang ihres eigenen Kabels aus
+      if (link.ta) link.ta.slide = [A, B];
+      if (link.tb) link.tb.slide = [B, A];
+      if (link.tl) link.tl.slide = [A, B];
+      link.tx.slide = [B, A];
       this.links.push(link);
     }
   }
 
-  hopCurve(a, b) {
+  /** Seitlicher Versatz für parallele Kabel zwischen denselben zwei Geräten. */
+  laneOf(a, b, off = 0) {
+    const A = this.dev[a].g.position, B = this.dev[b].g.position;
+    return new THREE.Vector3(A.z - B.z, 0, B.x - A.x).normalize().multiplyScalar(off);
+  }
+  hopCurve(a, b, link) {
     const A = this.dev[a], B = this.dev[b];
-    const pa = A.g.position, pb = B.g.position;
+    const lane = link?.off ? this.laneOf(link.a, link.b, link.off) : new THREE.Vector3();
+    const pa = A.g.position.clone().add(lane), pb = B.g.position.clone().add(lane);
     const dir = pb.clone().sub(pa).setY(0);
     const off = Math.min(1.15, dir.length() * 0.28);
     dir.normalize();
@@ -935,7 +955,19 @@ export class Stage {
       new THREE.Vector3(pb.x, B.top * 0.7, pb.z),
     ], false, 'centripetal', 0.2);
   }
-  linkOf(a, b) { return this.links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a)); }
+  linkOf(a, b, via) {
+    const hits = this.links.filter((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+    return hits.find((l) => via && l.key === via) || hits[0];
+  }
+  /** Zustand eines Kabels setzen (auch mitten im Schritt, siehe `late`). */
+  setLinkState(l, state) {
+    l.state = state;
+    l.tx.hidden = !l.visible || !(state === 'blocked' || state === 'down' || state === 'errdis') || (l.hasRoles && state === 'blocked');
+    if (l.tb) l.tb.dy = l.tx.hidden ? 0 : 14;
+    l.tx.el.textContent = state === 'blocked' ? '✕ blockiert' : state === 'errdis' ? '✕ gesperrt' : '✕ Ausfall';
+    l.tx.sz = null;
+    l.tx.pos = state === 'down' ? (v) => v.copy(l.A).lerp(l.B, 0.62).setY(0.15) : l.txPos;
+  }
 
   parcelMesh(layers, color) {
     const g = new THREE.Group();
@@ -1160,6 +1192,7 @@ export class Stage {
         d.ports.forEach((pm, i) => pm.color.set((s.ports && s.ports[id] && s.ports[id][i]) || C.off));
         if (d.screen) d.screen.material.color.set((s.screens && s.screens[id]) || d.def.screen || C.screen);
       }
+      let lateEnd = 0;
       for (const l of this.links) {
         const visible = this.dev[l.a].visible && this.dev[l.b].visible;
         if (l.visible !== visible) {
@@ -1172,18 +1205,17 @@ export class Stage {
         if (l.tb) l.tb.hidden = !l.visible || s.portTags === false;
         if (l.tl) l.tl.hidden = !l.visible || s.linkLabels === false;
         const ls = s.links || {};
-        l.state = ls[l.a + '-' + l.b] || ls[l.b + '-' + l.a] || null;
+        // [vorher, nachher, Sekunde]: das Kabel wechselt seinen Zustand während des Schritts
+        const raw = ls[l.key] || ls[l.a + '-' + l.b] || ls[l.b + '-' + l.a] || null;
+        l.late = Array.isArray(raw) ? { from: raw[0], to: raw[1], at: raw[2] } : null;
+        if (l.late) lateEnd = Math.max(lateEnd, l.late.at);
         const roles = (s.roles || {})[l.a + '-' + l.b];
         l.hasRoles = !!roles;
-        l.tx.hidden = !l.visible || !(l.state === 'blocked' || l.state === 'down' || l.state === 'errdis') || (roles && l.state === 'blocked');
-        if (l.tb) l.tb.dy = l.tx.hidden ? 0 : 14;
         if (roles && l.visible) {
           const A = this.dev[l.a].g.position, Bp = this.dev[l.b].g.position;
-          roles.forEach((r, i) => { if (!r) return; const [p0, p1] = i ? [Bp, A] : [A, Bp]; stepTag(r, 'role r-' + r, (v) => v.copy(p0).lerp(p1, 0.27).setY(0.15)); });
+          roles.forEach((r, i) => { if (!r) return; const [p0, p1] = i ? [Bp, A] : [A, Bp]; stepTag(r, 'role r-' + r, (v) => v.copy(p0).lerp(p1, 0.27).setY(0.15)).slide = [p0, p1]; });
         }
-        l.tx.el.textContent = l.state === 'blocked' ? '✕ blockiert' : l.state === 'errdis' ? '✕ err-disabled' : '✕ Ausfall';
-        l.tx.sz = null;
-        l.tx.pos = l.state === 'down' ? (v) => v.copy(this.dev[l.a].g.position).lerp(this.dev[l.b].g.position, 0.62).setY(0.15) : l.txPos || l.tx.pos;
+        this.setLinkState(l, l.late ? l.late.from : raw);
       }
       let end = 0;
       const fan = new Map();
@@ -1197,9 +1229,9 @@ export class Stage {
         const curves = [];
         for (let i = 0; i < f.path.length - 1; i++) {
           const A = this.dev[f.path[i]].g.position, B = this.dev[f.path[i + 1]].g.position;
-          const len = Math.hypot(B.x - A.x, B.z - A.z), link = this.linkOf(f.path[i], f.path[i + 1]);
+          const len = Math.hypot(B.x - A.x, B.z - A.z), link = this.linkOf(f.path[i], f.path[i + 1], f.via);
           curves.push({
-            c: this.hopCurve(f.path[i], f.path[i + 1]), link, len,
+            c: this.hopCurve(f.path[i], f.path[i + 1], link), link, len,
             fwd: !link || link.a === f.path[i],
             yaw: Math.atan2(-(B.z - A.z), B.x - A.x),
             // gleich wahrgenommenes Tempo: kurze Hops fliegen kürzer (√-Skalierung) und ruhen dafür länger am Ziel
@@ -1232,7 +1264,7 @@ export class Stage {
       }
       this.cycle = this.flows.length ? end + 1.8 : Infinity;
       if (this.flows.length && !replay) this.flowStart = now + settle;
-      this.restAt = this.flows.length ? end + 0.61 : 0;
+      this.restAt = Math.max(lateEnd, this.flows.length ? end + 0.61 : 0);
       if (s.parcel) {
         const p = s.parcel;
         this.restAt = Math.max(this.restAt, p.unwrap ? 0.6 + (p.layers.length - 1) * 0.9 : 0.7);
@@ -1282,7 +1314,7 @@ export class Stage {
       }
       if (s.term) {
         const lines = s.term.lines.map((ln, i) => `<div style="animation-delay:${i * 0.35}s">${ln.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '&nbsp;'}</div>`).join('');
-        stepTag(`<div class="th">${s.term.title}</div><div class="tb">${lines}<span class="cur">▋</span></div>`, 'term fixed', null).fixed = true;
+        stepTag(`<div class="th">${s.term.title}</div><div class="tb">${lines}<span class="cur">▋</span></div>`, 'term fixed' + (this._paused ? ' instant' : ''), null).fixed = true;
       }
       for (const n of s.notes || []) {
         const dev = this.dev[n.at];
@@ -1398,8 +1430,14 @@ export class Stage {
     // Dieselbe Zeit wie die 3D-Anzeige: nur zeigen, was im Schritt bis jetzt passiert ist
     const t = this.staticFrame ? Infinity : (this.t || 0);
     const shown = (x) => !s.show || s.show.includes(x);
-    const links = (this.def.links || []).filter(([a, b]) => (a === id || b === id) && shown(a === id ? b : a))
-      .map(([a, b, o = {}]) => ({ peer: label(a === id ? b : a), kind: o.kind || 'utp', note: o.label || '' }));
+    const STATE = { blocked: 'blockiert', down: 'ausgefallen', errdis: 'gesperrt' };
+    const links = (this.def.links || []).map((L, i) => [L, this.links[i]])
+      .filter(([[a, b]]) => (a === id || b === id) && shown(a === id ? b : a))
+      .map(([[a, b, o = {}], live]) => ({
+        peer: label(a === id ? b : a),
+        kind: o.kind || 'utp',
+        note: [a === id ? o.pa : o.pb, o.lb, STATE[live?.state]].filter(Boolean).join(' · '),
+      }));
     const tb = (s.tables || {})[id];
     const table = tb ? {
       title: tb.title,
@@ -1613,6 +1651,10 @@ export class Stage {
       }
       for (const l of this.links) {
         const alpha = this.updateReveal(l, now);
+        if (l.late) {
+          const want = this.staticFrame || t >= l.late.at ? l.late.to : l.late.from;
+          if (want !== l.state) this.setLinkState(l, want);
+        }
         l.mesh.visible = alpha > 0;
         this.fadeObject(l.mesh, alpha);
         const st = l.state;
@@ -1704,6 +1746,7 @@ export class Stage {
       placed.push({ tg, x, y, tw, th });
     }
     this.declutter(placed, this.deviceRects(), bounds);
+    this.settleSmallTags(placed, bounds);
     for (const P of placed) {
       const minX = leftSafe + P.tw / 2, maxX = Math.max(minX, rightSafe - P.tw / 2);
       const minY = topSafe + P.th / 2, maxY = Math.max(minY, botSafe - P.th / 2);
@@ -1732,11 +1775,58 @@ export class Stage {
     }
     return out;
   }
+  /* Kleine ruhende Schilder (Ports, STP-Rollen, Kabelnamen, Hinweise) weichen Gerätenamen und einander aus.
+     Sie rutschen dabei am eigenen Kabel entlang, damit klar bleibt, wozu sie gehören. */
+  settleSmallTags(placed, bounds) {
+    if (this.def?.type !== 'net') return;
+    const rank = (P) => (P.tg.below != null || /\bzone\b/.test(P.tg.el.className) ? 0 : /\b(role|xport)\b/.test(P.tg.el.className) ? 1 : /\bport\b/.test(P.tg.el.className) ? 2 : /\blnk\b/.test(P.tg.el.className) ? 3 : /\bnote\b/.test(P.tg.el.className) ? 4 : 9);
+    const list = placed.map((P) => [rank(P), P]).filter(([k]) => k < 9).sort((a, b) => a[0] - b[0]);
+    const done = [];
+    for (const [k, P] of list) {
+      if (k > 0) {
+        const hits = (x, y) => done.reduce((sum, O) => {
+          const ox = (P.tw + O.tw) / 2 + 2 - Math.abs(x - O.x), oy = (P.th + O.th) / 2 + 2 - Math.abs(y - O.y);
+          return ox > 0 && oy > 0 ? sum + ox * oy : sum;
+        }, 0);
+        // Am Rand wird später ohnehin eingerückt, also gleich mit der eingerückten Lage rechnen
+        const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), Math.max(lo, hi));
+        P.x = clamp(P.x, bounds.left + P.tw / 2, bounds.right - P.tw / 2);
+        P.y = clamp(P.y, bounds.top + P.th / 2, bounds.bottom - P.th / 2);
+        let best = hits(P.x, P.y);
+        if (best && P.tg.slide) {
+          // Erst entlang des eigenen Kabels rutschen, in der Nähe des eigenen Endes beginnend
+          const [from, to] = P.tg.slide, v = this._v, x0 = P.x, y0 = P.y;
+          const spots = [];
+          for (let f = 0.16; f <= 0.6; f += 0.04) {
+            v.copy(from).lerp(to, f).setY(0.12).project(this.camera);
+            const x = (v.x + 1) / 2 * this.w, y = (1 - v.y) / 2 * this.h;
+            spots.push([Math.hypot(x - x0, y - y0), x, y]);
+          }
+          for (const [, x, y] of spots.sort((a, b) => a[0] - b[0])) {
+            if (!best) break;
+            const h = hits(x, y);
+            if (h < best) { best = h; P.x = x; P.y = y; }
+          }
+        }
+        const x0 = P.x, y0 = P.y;
+        for (const d of k === 4 ? [8, 16, 26, 38, 52, 68] : [6, 12, 20]) {
+          if (!best) break;
+          for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+            const x = x0 + dx * d, y = y0 + dy * d;
+            if (x - P.tw / 2 < bounds.left || x + P.tw / 2 > bounds.right || y - P.th / 2 < bounds.top || y + P.th / 2 > bounds.bottom) continue;
+            const h = hits(x, y);
+            if (h < best) { best = h; P.x = x; P.y = y; }
+          }
+        }
+      }
+      done.push(P);
+    }
+  }
   declutter(placed, rects = [], bounds = null) {
     const names = placed.filter((P) => P.tg.below != null);
     if (!names.length) return;
-    // feste Hindernisse: fremde Geräte und ruhende Port-/Link-Tags (Paket-Tags bewegen sich, sonst würden Labels zappeln)
-    for (const P of placed) if (P.tg.below == null && /\b(port|lnk|xport)\b/.test(P.tg.el.className)) rects.push(P);
+    // Hindernisse sind nur fremde Geräte. Port-, Rollen- und Kabelschilder weichen danach selbst aus (settleSmallTags),
+    // damit ein Name nie weit weg von seinem Gerät landet.
     const pad = 4;
     const ownRect = new Map();
     for (const O of rects) if (O.dev) ownRect.set(O.dev, O);

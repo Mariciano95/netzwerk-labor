@@ -702,6 +702,14 @@ export function createToolsPanel(
       btn.addEventListener('click', () => {
         activeSubtab = btn.dataset.subtab;
         renderFull();
+        containerEl.querySelector(`.sim-tools-seg button[data-subtab="${activeSubtab}"]`)?.focus({ preventScroll: true });
+      });
+      btn.addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const all = [...containerEl.querySelectorAll('.sim-tools-seg button[data-subtab]')];
+        all[(all.indexOf(btn) + step + all.length) % all.length].click();
       });
     });
 

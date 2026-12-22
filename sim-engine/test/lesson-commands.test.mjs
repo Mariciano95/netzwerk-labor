@@ -1,6 +1,6 @@
 // Runs every device command shown in the course's terminal boxes through the
 // simulator's Standard CLI. Each terminal block gets a fresh small topology
-// whose devices carry the interface names the lesson uses (eth0…, port1…).
+// whose devices carry the simulator's own port names (switches: eth0 to eth23).
 // A command is expected to fail only when the lesson itself shows an error
 // right after it ("Fehler…", "%…", "Verwendung…").
 import test from 'node:test';
@@ -73,8 +73,7 @@ function buildTopology(deviceNames) {
     const tpl = dev.interfaces.find((i) => i.media !== 'console');
     delete tpl.ip;
     delete tpl.mask;
-    const names = ['eth0', 'eth1', 'eth2', 'eth3'];
-    if (kind !== 'router') for (let p = 1; p <= 24; p++) names.push(`port${p}`);
+    const names = Array.from({ length: kind === 'router' ? 4 : 24 }, (_, i) => `eth${i}`);
     dev.interfaces = names.map((nm, i) => makeIface(tpl, nm, i, n + 1));
     for (const nm of kind === 'router' ? ['eth0', 'eth1', 'eth2', 'eth3'] : ['eth0', 'eth1']) {
       links.push({ id: `l-${name}-${nm}`, a: { deviceId: name, ifaceId: nm }, b: { deviceId: 'hub', ifaceId: `h${hubPort++}` }, up: true });
@@ -136,5 +135,28 @@ test('every lesson command runs in the Standard CLI', () => {
     if (!saved.ok) failures.push(`${file}: gespeicherte Topologie lädt nicht: ${saved.error}`);
   }
   assert.ok(count >= 80, `only ${count} commands checked`);
+  assert.equal(failures.length, 0, `\n${failures.join('\n')}`);
+});
+
+// The protocol cards list commands under "Geräte-CLI". Those must exist in the
+// simulator; anything it does not offer is labelled "Echtes Gerät" instead.
+test('every "Geräte-CLI" command on the protocol cards runs in the Standard CLI', () => {
+  const src = readFileSync(LABOR_JS + 'protocols.js', 'utf8');
+  const cmds = [...src.matchAll(/\['Geräte-CLI', '((?:[^'\\]|\\.)*)'/g)].flatMap((m) => m[1].split(' · '));
+  assert.ok(cmds.length >= 25, `only ${cmds.length} commands found`);
+  const failures = [];
+  for (const raw of cmds) {
+    const cmd = raw === 'ping' || raw === 'traceroute' ? `${raw} 10.0.0.1` : raw;
+    const tried = ['R1', 'SW1'].map((dev) => {
+      const sim = createSimulation(buildTopology(['R1', 'SW1']));
+      // What the command needs beforehand on a real device too: an address and a user
+      sim.execCli(dev, 'set interface eth0 ip 192.168.1.1/24', 'standard');
+      sim.execCli(dev, 'set user admin password lernen-2026', 'standard');
+      const r = sim.execCli(dev, cmd, 'standard');
+      const text = (r.lines ?? []).join(' / ');
+      return { ok: r.ok && !BAD_OUTPUT.test(text), text };
+    });
+    if (!tried.some((t) => t.ok)) failures.push(`${cmd}\n    => ${tried.map((t) => t.text.slice(0, 120)).join('\n    => ')}`);
+  }
   assert.equal(failures.length, 0, `\n${failures.join('\n')}`);
 });

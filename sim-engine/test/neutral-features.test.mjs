@@ -61,6 +61,10 @@ test('VRRP: higher priority is master, the backup takes over when it fails', () 
   assert.equal(arp?.mac, '00:00:5e:00:01:01');
 
   sim.setDevicePower('r-1', false);
+  // The backup first waits for the Master Down Interval (3 s + 0,609 s skew at priority 100)
+  sim.tick(3500);
+  assert.match(cli(sim, 'r-2', 'show vrrp'), /1\s+eth0\s+Backup/);
+  sim.tick(200);
   assert.match(cli(sim, 'r-2', 'show vrrp'), /1\s+eth0\s+Master/);
   assert.ok(pingOk(sim, 'pc-1', '192.168.2.20'), 'failover keeps the path');
 
