@@ -18,6 +18,17 @@
 <body>
   <noscript>Aktiviere JavaScript, um Lektionen zu öffnen, Abfragen zu beantworten und zu üben.</noscript>
   <div id="root"></div>
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // Fehlt eine Datei, startet die App nicht: Hinweis statt leerer Seite.
+    function bootFailed() {
+      var root = document.getElementById('root');
+      if (root.firstChild) return;
+      root.innerHTML = '<div role="alert" style="max-width:32rem;margin:20vh auto;padding:0 1.25rem">' +
+        '<h1 style="font-size:1.4rem">Das Labor konnte nicht geladen werden</h1>' +
+        '<p>Mindestens eine Datei kam nicht vom Server an. Läuft er noch? Dann lade die Seite neu.</p>' +
+        '<button type="button" class="btn go" onclick="location.reload()">Neu laden</button></div>';
+    }
+  </script>
+  <script type="module" src="js/app.js" onerror="bootFailed()"></script>
 </body>
 </html>
