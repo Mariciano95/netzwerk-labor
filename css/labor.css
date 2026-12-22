@@ -276,6 +276,10 @@ table.t tr:nth-child(even) td { background: #f7f7f8; }
 .tag.term .th::before { content: "● ● ●"; color: #e5534b; letter-spacing: -1px; font-size: 8px; margin-right: 6px; }
 .tag.term .tb { padding: 8px 12px 10px; line-height: 1.55; white-space: pre; }
 .tag.term .tb div { opacity: 0; animation: termIn .25s forwards; }
+/* Lange Befehle umbrechen statt links abschneiden */
+.dock .tag.term { max-width: 100%; }
+.dock .tag.term .tb { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock .tag.term .tb div { padding-left: 1.4em; text-indent: -1.4em; }
 .tag.term .cur { color: #7fc278; animation: blink 1s steps(1) infinite; }
 @keyframes termIn { to { opacity: 1; } }
 @keyframes blink { 50% { opacity: 0; } }

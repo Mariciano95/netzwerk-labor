@@ -361,11 +361,11 @@ const ipv4Header = {
 const rgNet = {
   type: 'net', view: { w: 19, h: 10.5, target: [0, 1.1, 0.3] },
   devices: [
-    { id: 'a', kind: 'pc', pos: [-9, 0.4], label: 'PC A', sub: '192.168.1.10' },
-    { id: 'r1', kind: 'router', pos: [-2.6, 0], label: 'R1' },
-    { id: 'r2', kind: 'router', pos: [4.4, -4.2], label: 'R2', sub: 'Zentrale · 10.0.0.0/8' },
-    { id: 'r3', kind: 'router', pos: [5.4, 0.4], label: 'R3', sub: 'Labor · 10.1.1.0/24' },
-    { id: 'net', kind: 'cloud', pos: [4.4, 5.0], label: 'Internet (ISP)', sub: '203.0.113.2' },
+    { id: 'a', kind: 'pc', pos: [-7, 0.4], label: 'PC A', sub: '192.168.1.10' },
+    { id: 'r1', kind: 'router', pos: [-1.6, 0], label: 'R1' },
+    { id: 'r2', kind: 'router', pos: [4, -6], label: 'R2', sub: 'Zentrale · 10.0.0.0/8' },
+    { id: 'r3', kind: 'router', pos: [5, 0], label: 'R3', sub: 'Labor · 10.1.1.0/24' },
+    { id: 'net', kind: 'cloud', pos: [4, 6], label: 'Internet (ISP)', sub: '203.0.113.2' },
   ],
   links: [['a', 'r1', { pb: 'eth0' }], ['r1', 'r2', { pa: 'eth1' }], ['r1', 'r3', { pa: 'eth2' }], ['r1', 'net', { pa: 'eth3', kind: 'fiber' }]],
 };

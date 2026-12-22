@@ -976,7 +976,10 @@ function showLesson(lesson, step, corrected) {
     if (s.m) setMetrics(s.m);
     if (s.bits) updateBits(s.bits);
     if (stage) {
-      if (stage.def !== lesson.scene) stage.load(lesson.scene);
+      if (stage.def !== lesson.scene) {
+        stage.dockHint = lesson.steps.some((st) => st.term || st.tables); // Tabellen brauchen auf dem Handy Platz
+        stage.load(lesson.scene);
+      }
       stage.onReadout = lesson.scene.type === 'octet' ? (m) => updateBits(m['BINÄR']) : null;
       stage.step(s);
       refreshInspector();

@@ -659,12 +659,12 @@ export const dns = {
 /* ---------------- NAT / PAT ---------------- */
 const nNet = { type: 'net', view: { w: 21, h: 10, target: [1, 1.1, 0.4] },
   devices: [
-    { id: 'a', kind: 'pc', pos: [-9, -2.2], label: 'PC A', sub: '192.168.1.10' },
-    { id: 'b', kind: 'pc', pos: [-9.5, 3.6], label: 'PC B', sub: '192.168.1.11' },
+    { id: 'a', kind: 'pc', pos: [-8.8, -3.6], label: 'PC A', sub: '192.168.1.10' },
+    { id: 'b', kind: 'pc', pos: [-8.8, 4.4], label: 'PC B', sub: '192.168.1.11' },
     { id: 'sw', kind: 'switch', pos: [-4.4, 0.4], label: 'SW1', ports: 3 },
     { id: 'r', kind: 'router', pos: [0.6, 0.4], label: 'R1 (NAT)', sub: 'außen 203.0.113.5' },
-    { id: 'net', kind: 'cloud', pos: [5.2, 0.4], label: 'Internet' },
-    { id: 'srv', kind: 'server', pos: [9.6, 0.4], label: 'Webserver', sub: '198.51.100.80' },
+    { id: 'net', kind: 'cloud', pos: [5.2, -1.8], label: 'Internet' },
+    { id: 'srv', kind: 'server', pos: [8.6, 3], label: 'Webserver', sub: '198.51.100.80' },
   ],
   links: [['a', 'sw'], ['b', 'sw'], ['sw', 'r', { lb: 'inside' }], ['r', 'net', { lb: 'outside', kind: 'fiber' }], ['net', 'srv', { kind: 'fiber' }]] };
 const nZones = [{ ids: ['a', 'b', 'sw'], color: '#93c0ef', label: 'inside (privat)', pad: 1.9 }, { ids: ['net', 'srv'], color: '#f6b98a', label: 'outside (öffentlich)', pad: 1.9 }];

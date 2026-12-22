@@ -604,6 +604,11 @@ export class Stage {
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h || (w === this.w && h === this.h)) return;
+    // Handy gedreht oder Fenster stark verändert: Winkel neu wählen, außer jemand hat selbst gedreht
+    if (this.w && this.autoNet && this.homeDir && this.dir.angleTo(this.homeDir) < 1e-3 && Math.abs(Math.log((w / h) / (this.w / this.h))) > 0.25) {
+      this.dir.set(0.38, 1.1, 1.3).normalize();
+      this.autoDir = true;
+    }
     this.renderer.setSize(w, h, false);
     this.w = w; this.h = h;
     // Breakpoints change label font size and padding: measure every label again
@@ -626,10 +631,10 @@ export class Stage {
       const f = this.dir.clone().negate(), up = new THREE.Vector3(0, 1, 0);
       const r = new THREE.Vector3().crossVectors(f, up).normalize(), u = new THREE.Vector3().crossVectors(r, f).normalize();
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      const P = this._v;
+      const P = this._v, ex = this.devK + 0.2, ez = this.devK * 0.85 + 0.2;
       for (const d of Object.values(this.dev).filter((d) => d.visible !== false)) {
         const { x, z } = d.g.position;
-        for (const [dx, dy, dz] of [[-1.3, 0, -1.1], [1.3, 0, 1.1], [-1.3, 0, 1.1], [1.3, 0, -1.1], [0, d.top + 0.5 + (v.headroom || 0), 0]]) {
+        for (const [dx, dy, dz] of [[-ex, 0, -ez], [ex, 0, ez], [-ex, 0, ez], [ex, 0, -ez], [0, d.top + 0.5 + (v.headroom || 0), 0]]) {
           P.set(x + dx, dy, z + dz);
           const px = P.dot(r), py = P.dot(u);
           x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
@@ -643,7 +648,7 @@ export class Stage {
       const pt = pe ? (mh ? this._mTop + mh + 14 : 70) : Math.max(70, (mh ? mh + 10 : 60) + 40);
       // Unten: nur überlagerte Steuerleiste innerhalb von .stagewrap reservieren (in Lektionen liegt .ctrls außerhalb)
       const ch = this._ctrlH = this.overlayControlHeight();
-      const pb = (ch ? Math.max(pe ? 96 : 108, ch + 44) : 48) + (narrow ? (this.dockH || 0) : 0), pl = 24, pr = 24 + (narrow ? 0 : (this.dockW || 0));
+      const pb = (ch ? Math.max(pe ? 96 : 108, ch + 44) : 48) + (narrow ? (this.dockH || 0) : 0), pl = narrow ? 8 : 24, pr = (narrow ? 8 : 24) + (narrow ? 0 : (this.dockW || 0));
       const ew = x1 - x0, eh = y1 - y0;
       if (Number.isFinite(x0)) {
         fh = Math.max(eh / Math.max(0.3, 1 - (pt + pb) / this.h), ew / Math.max(0.3, aspect - (pl + pr) / this.h)) * 1.02;
@@ -664,15 +669,20 @@ export class Stage {
       this.applyCameraFrame(center, fh);
     }
   }
-  /* Explorer: Blickrichtung um die Hochachse drehen (max. ±55°), bis die Geräte die flache Bühne am besten füllen.
+  /* Blickrichtung um die Hochachse drehen (Explorer max. ±55°, Lektionen ±40°), bis die Geräte die Bühne am besten füllen.
      Höhe der Kamera bleibt gleich, damit der Look derselbe ist. */
   bestDir(dir0) {
-    const devs = Object.values(this.dev || {}).filter((d) => d.visible !== false);
+    const pe = !!this.host.closest('.pe');
+    // Lektionen: alle Geräte zählen, auch später eingeblendete, damit der Winkel in jedem Schritt gleich bleibt
+    const devs = Object.values(this.dev || {}).filter((d) => !pe || d.visible !== false);
     if (devs.length < 2 || !this.w || !this.h) return dir0;
-    const up = new THREE.Vector3(0, 1, 0), aspect = this.w / Math.max(1, this.h - 170);
+    const up = new THREE.Vector3(0, 1, 0), aspect = pe ? this.w / Math.max(1, this.h - 170) : this.freeAspect();
+    const span = pe ? 11 : 8;
     const el = Math.atan2(dir0.y, Math.hypot(dir0.x, dir0.z)), az0 = Math.atan2(dir0.x, dir0.z);
-    let best = dir0, bestScore = Infinity;
-    for (let k = -11; k <= 11; k++) {
+    let best = dir0, bestScore = Infinity, score0 = Infinity;
+    const ex = this.devK + 0.2, ez = this.devK * 0.85 + 0.2;
+    const freeW = this.w - (this._narrowMq.matches ? 16 : 48);
+    for (let k = -span; k <= span; k++) {
       const az = az0 + k * (5 * Math.PI / 180);
       const d = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const f = d.clone().negate(), r = new THREE.Vector3().crossVectors(f, up).normalize(), u = new THREE.Vector3().crossVectors(r, f).normalize();
@@ -680,7 +690,7 @@ export class Stage {
       const P = new THREE.Vector3();
       for (const dv of devs) {
         const { x, z } = dv.g.position;
-        for (const [dx, dy, dz] of [[-1.3, 0, -1.1], [1.3, 0, 1.1], [-1.3, 0, 1.1], [1.3, 0, -1.1], [0, dv.top + 0.5, 0]]) {
+        for (const [dx, dy, dz] of [[-ex, 0, -ez], [ex, 0, ez], [-ex, 0, ez], [ex, 0, -ez], [0, dv.top + 0.5, 0]]) {
           P.set(x + dx, dy, z + dz);
           const px = P.dot(r), py = P.dot(u);
           x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
@@ -692,11 +702,45 @@ export class Stage {
       for (let i = 0; i < C2.length; i++) for (let j = i + 1; j < C2.length; j++) {
         if (Math.abs(C2[i][0] - C2[j][0]) < 3.2 && Math.abs(C2[i][1] - C2[j][1]) < 2.6) clash++;
       }
+      // Lektionen: Namensschilder in echter Pixelgröße gegeneinander und gegen fremde Geräte prüfen
+      if (!pe) {
+        const px = freeW / Math.max((y1 - y0) * aspect, x1 - x0), K = this.devK;
+        const B = devs.map((dv, i) => {
+          const sz = dv.name?.sz || [dv.name?.el.offsetWidth || 100, dv.name?.el.offsetHeight || 34];
+          const X = C2[i][0] * px, Y = -C2[i][1] * px;
+          return { X, Y, w: sz[0] / 2, h: sz[1], t: Y + 0.75 * K * px + 6 };
+        });
+        for (let i = 0; i < B.length; i++) for (let j = 0; j < B.length; j++) {
+          if (i === j) continue;
+          const a = B[i], b = B[j], dx = Math.abs(a.X - b.X);
+          if (i < j && dx < a.w + b.w && Math.abs((a.t + a.h / 2) - (b.t + b.h / 2)) < (a.h + b.h) / 2) clash += 0.5;
+          if (dx < a.w + K * px && a.t < b.Y + 0.7 * K * px && a.t + a.h > b.Y - 0.9 * K * px) clash += 0.25;
+        }
+      }
       // benötigte Bildhöhe (kleiner = größere Geräte) + Strafen für Überdeckung und Abweichung vom Standardwinkel
       const score = Math.max(y1 - y0, (x1 - x0) / aspect) * (1 + 0.6 * clash) * (1 + 0.004 * Math.abs(k) * 5);
+      if (k === 0) score0 = score;
       if (score < bestScore) { bestScore = score; best = d; }
     }
+    // Nur drehen, wenn es sich lohnt: sonst bleibt der gewohnte Blickwinkel
+    if (!pe && bestScore > score0 * 0.94) return dir0;
     return best.normalize();
+  }
+  /* Geräte größer zeichnen, wenn zwischen den nächsten Nachbarn genug Platz ist (höchstens 1,4-fach) */
+  deviceScale(def) {
+    let min = Infinity;
+    const D = def.devices || [];
+    for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) {
+      const dist = Math.hypot(D[i].pos[0] - D[j].pos[0], D[i].pos[1] - D[j].pos[1]);
+      if (dist > 1.5) min = Math.min(min, dist); // fast gleiche Stelle: nie zugleich sichtbar
+    }
+    return Math.min(1.4, Math.max(1, min / 3));
+  }
+  /* Seitenverhältnis der Fläche, die Kopfwerte, Tabellen und Terminal im Mittel dieser Lektion frei lassen */
+  freeAspect() {
+    const narrow = this._narrowMq.matches;
+    const h = this.h - (this._mHeight || 60) - 98 - (narrow && this.dockHint ? this.h * 0.2 : 0);
+    return (this.w - (narrow ? 16 : 48)) / Math.max(120, h);
   }
   applyProj() {
     const aspect = this.w / this.h, fh = this.fh, c = this.camera;
@@ -783,8 +827,9 @@ export class Stage {
     this.dir = new THREE.Vector3(...(def.view?.dir || [0.38, 1.1, 1.3])).normalize();
     this.homeDir = this.dir.clone();
     this.paused = this.motion.matches;
+    this.devK = def.type === 'net' ? this.deviceScale(def) : 1;
     if (def.type === 'net') this.buildNet(def);
-    this.autoDir = def.type === 'net' && !def.view?.dir && !!this.host.closest('.pe');
+    this.autoDir = this.autoNet = def.type === 'net' && !def.view?.dir;
     if (def.type === 'octet') this.buildOctet(def);
     if (def.type === 'subnet') this.buildSubnet(def);
     if (def.type === 'addr') this.buildAddr(def);
@@ -890,7 +935,8 @@ export class Stage {
       this.dev[d.id] = dev;
       this.devList.push(dev);
       // Label hängt an der Vorderkante der Grundplatte (skaliert mit dem Zoom) statt fest 56 px unter der Mitte
-      const front = isRouter ? 1.05 : 0.85;
+      dev.top *= this.devK;
+      const front = (isRouter ? 1.05 : 0.85) * this.devK;
       dev.name = this.tag(d.label || d.id, 'name', (o) => o.set(g.position.x, g.position.y, g.position.z + front), 0, 0);
       dev.name.below = 6; dev.name.dev = dev;
       // Gerät auch per Tastatur/Touch über sein Namensschild untersuchen
@@ -923,7 +969,7 @@ export class Stage {
       // Port labels keep a minimum distance from the device body, so on short links
       // (and narrow screens) they sit on the cable instead of on top of the switch
       const len = Math.hypot(B.x - A.x, B.z - A.z) || 1;
-      const portT = (base) => Math.min(this.w && this.w < 560 ? 0.38 : 0.45, Math.max(base, 1.3 / len));
+      const portT = (base) => Math.min(this.w && this.w < 560 ? 0.38 : 0.45, Math.max(base, 1.3 * this.devK / len));
       if (o.pa) link.ta = this.tag(o.pa, 'port', (v) => v.copy(A).lerp(B, portT(0.3)).setY(0.1));
       if (o.pb) link.tb = this.tag(o.pb, 'port', (v) => v.copy(B).lerp(A, portT(0.26)).setY(0.1), 0, 0);
       // Kabel merken: Schilder weichen nur entlang ihres eigenen Kabels aus
@@ -1310,7 +1356,7 @@ export class Stage {
         line.computeLineDistances();
         zg.add(fill, line); zg.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); zg.renderOrder = -2;
         this.root.add(zg); this.zones.push(zg);
-        if (z.label) stepTag(z.label, 'zone', (v) => v.set(x0 - m + 0.4, 0.05, z0 - m + 0.3), 0, 0).el.style.background = z.color;
+        if (z.label) stepTag(z.label, 'zone', (v) => v.set(x0 - m + 0.4, 0.05, z0 - m + 0.3), 0, this._narrowMq.matches ? -14 : 0).el.style.background = z.color;
       }
       if (s.term) {
         const lines = s.term.lines.map((ln, i) => `<div style="animation-delay:${i * 0.35}s">${ln.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '&nbsp;'}</div>`).join('');
@@ -1554,7 +1600,7 @@ export class Stage {
 
     if (this.def?.type === 'net') {
       for (const d of Object.values(this.dev)) {
-        const alpha = this.updateReveal(d, now), scale = 0.88 + 0.12 * alpha;
+        const alpha = this.updateReveal(d, now), scale = (0.88 + 0.12 * alpha) * this.devK;
         d.g.visible = alpha > 0;
         this.fadeObject(d.g, alpha);
         d.g.scale.setScalar(scale);
@@ -1745,7 +1791,7 @@ export class Stage {
       if (tg.below != null) y += th / 2 + tg.below;
       placed.push({ tg, x, y, tw, th });
     }
-    this.declutter(placed, this.deviceRects(), bounds);
+    if (this.def?.type === 'net') this.dockNames(placed, this.deviceRects(), bounds);
     this.settleSmallTags(placed, bounds);
     for (const P of placed) {
       const minX = leftSafe + P.tw / 2, maxX = Math.max(minX, rightSafe - P.tw / 2);
@@ -1759,14 +1805,14 @@ export class Stage {
   /* Geräte-Labels auseinanderschieben, wenn sie sich (je nach Kamerawinkel) überdecken.
      Nur Labels mit Anker unter dem Gerät werden bewegt, Paket- und Hinweis-Tags bleiben, wo sie sind. */
   deviceRects() {
-    const out = [];
+    const out = [], kx = this.devK, kz = this.devK * 0.8;
     if (!this.dev || this.def?.type !== 'net') return out;
     const v = this._v;
     for (const d of Object.values(this.dev)) {
       if (d.visible === false) continue;
       const { x, z } = d.g.position;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const [dx, dy, dz] of [[-1, 0, -0.8], [1, 0, 0.8], [-1, 0, 0.8], [1, 0, -0.8], [0, d.top, 0]]) {
+      for (const [dx, dy, dz] of [[-kx, 0, -kz], [kx, 0, kz], [-kx, 0, kz], [kx, 0, -kz], [0, d.top, 0]]) {
         v.set(x + dx, dy, z + dz).project(this.camera);
         const sx = (v.x + 1) / 2 * this.w, sy = (1 - v.y) / 2 * this.h;
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
@@ -1822,93 +1868,48 @@ export class Stage {
       done.push(P);
     }
   }
-  declutter(placed, rects = [], bounds = null) {
-    const names = placed.filter((P) => P.tg.below != null);
-    if (!names.length) return;
-    // Hindernisse sind nur fremde Geräte. Port-, Rollen- und Kabelschilder weichen danach selbst aus (settleSmallTags),
-    // damit ein Name nie weit weg von seinem Gerät landet.
-    const pad = 4;
-    const ownRect = new Map();
-    for (const O of rects) if (O.dev) ownRect.set(O.dev, O);
-    const clampP = (P) => {
-      if (!bounds) return;
-      const minX = bounds.left + P.tw / 2, maxX = Math.max(minX, bounds.right - P.tw / 2);
-      const minY = bounds.top + P.th / 2, maxY = Math.max(minY, bounds.bottom - P.th / 2);
-      P.x = Math.min(Math.max(P.x, minX), maxX);
-      P.y = Math.min(Math.max(P.y, minY), maxY);
+  /* Namen werden nicht weggeschoben, sondern sitzen immer direkt am eigenen Gerät (unten, oben oder seitlich).
+     Für jedes Gerät gewinnt der Platz, der andere Namen und fremde Geräte am wenigsten verdeckt. */
+  dockNames(placed, rects, bounds) {
+    const own = new Map(rects.map((O) => [O.dev, O]));
+    const names = placed.filter((P) => P.tg.below != null && own.has(P.tg.dev));
+    const over = (x, y, P, ox, oy, O, pad) => {
+      const a = (P.tw + O.tw) / 2 + pad - Math.abs(x - ox), b = (P.th + O.th) / 2 + pad - Math.abs(y - oy);
+      return a > 0 && b > 0 ? a * b : 0;
     };
-    const outPenalty = (x, y, P) => {
-      if (!bounds) return 0;
-      const minX = bounds.left + P.tw / 2, maxX = Math.max(minX, bounds.right - P.tw / 2);
-      const minY = bounds.top + P.th / 2, maxY = Math.max(minY, bounds.bottom - P.th / 2);
-      const ex = Math.max(0, minX - x, x - maxX);
-      const ey = Math.max(0, minY - y, y - maxY);
-      return (ex + ey) * 12;
-    };
-    for (const A of names) clampP(A);
-    for (let it = 0; it < 6; it++) {
+    const zoneTags = placed.filter((P) => /\bzone\b/.test(P.tg.el.className));
+    const slots = new Map();
+    for (const P of names) {
+      const O = own.get(P.tg.dev), dn = O.y + (O.th + P.th) / 2 + 2, up = O.y - (O.th + P.th) / 2 - 2;
+      const sx = (O.tw + P.tw) / 2 + 2, sh = (P.tw - O.tw) / 2, list = [];
+      const add = (key, x, y, cost) => {
+        // seitlich darf ein Name einrücken, senkrecht nicht: sonst läge er auf dem eigenen Gerät
+        const cx = Math.min(Math.max(x, bounds.left + P.tw / 2), Math.max(bounds.left + P.tw / 2, bounds.right - P.tw / 2));
+        const cy = Math.min(Math.max(y, bounds.top + P.th / 2), Math.max(bounds.top + P.th / 2, bounds.bottom - P.th / 2));
+        list.push({ key, x: cx, y: cy, cost: cost + over(cx, cy, P, O.x, O.y, O, 0) * 1.5 - (P.tg.slot === key ? 60 : 0) });
+      };
+      add('dn', O.x, dn, 0); add('dl', O.x - sh, dn, 40); add('dr', O.x + sh, dn, 40);
+      add('up', O.x, up, 160); add('ul', O.x - sh, up, 190); add('ur', O.x + sh, up, 190);
+      add('l', O.x - sx, O.y, 220); add('r', O.x + sx, O.y, 220);
+      for (const S of list) for (const F of rects) if (F !== O) S.cost += over(S.x, S.y, P, F.x, F.y, F, 0) * 1.2;
+      for (const S of list) for (const Z of zoneTags) S.cost += over(S.x, S.y, P, Z.x, Z.y, Z, 0) * 1.5;
+      slots.set(P, list);
+      const b = list.reduce((m, S) => (S.cost < m.cost ? S : m));
+      P.x = b.x; P.y = b.y; P.pick = b.key;
+    }
+    for (let it = 0; it < 5; it++) {
       let moved = false;
-      for (const A of names) {
-        const own = ownRect.get(A.tg.dev);
-        for (const O of rects) {
-          if (O.dev === A.tg.dev) continue;
-          const ox = (A.tw + O.tw) / 2 + pad - Math.abs(A.x - O.x), oy = (A.th + O.th) / 2 + pad - Math.abs(A.y - O.y);
-          if (ox <= 0 || oy <= 0) continue;
-          // Ausweg nach unten, links, rechts oder oben (mit Kosten für Rand/Dock und eigenes Gerät); max. 60 px pro Runde
-          const dn = O.y + (O.th + A.th) / 2 + pad - A.y;
-          const up = A.y - (O.y - (O.th + A.th) / 2 - pad);
-          const lx = A.x - (O.x - (O.tw + A.tw) / 2 - pad);
-          const rx = O.x + (O.tw + A.tw) / 2 + pad - A.x;
-          const ownPen = (x, y) => {
-            if (!own) return 0;
-            const xov = (A.tw + own.tw) / 2 - Math.abs(x - own.x);
-            const yov = (A.th + own.th) / 2 - Math.abs(y - own.y);
-            return xov > 0 && yov > 0 ? Math.min(xov, yov) * 2 + 24 : 0;
-          };
-          const cands = [
-            [A.x, A.y + Math.min(dn, 60), dn],
-            [A.x - Math.min(lx, 60), A.y, lx],
-            [A.x + Math.min(rx, 60), A.y, rx],
-            [A.x, A.y - Math.min(up, 60), up + 12],
-          ];
-          let bestX = A.x, bestY = A.y, bestCost = Infinity;
-          for (const [cx, cy, base] of cands) {
-            if (base < 0) continue;
-            const cost = base + outPenalty(cx, cy, A) + ownPen(cx, cy);
-            if (cost < bestCost - 1e-3) { bestCost = cost; bestX = cx; bestY = cy; }
-          }
-          const ax0 = A.x, ay0 = A.y;
-          A.x = bestX; A.y = bestY;
-          clampP(A);
-          if (Math.abs(A.x - ax0) > 1e-2 || Math.abs(A.y - ay0) > 1e-2) moved = true;
+      for (const P of names) {
+        let best = null, bc = Infinity;
+        for (const S of slots.get(P)) {
+          let c = S.cost;
+          for (const Q of names) if (Q !== P) c += over(S.x, S.y, P, Q.x, Q.y, Q, 2) * 3;
+          if (c < bc - 1e-6) { bc = c; best = S; }
         }
-      }
-      for (let i = 0; i < names.length; i++) {
-        for (let j = i + 1; j < names.length; j++) {
-          const A = names[i], B = names[j];
-          const ox = (A.tw + B.tw) / 2 + pad - Math.abs(A.x - B.x), oy = (A.th + B.th) / 2 + pad - Math.abs(A.y - B.y);
-          if (ox <= 0 || oy <= 0) continue;
-          const ax0 = A.x, ay0 = A.y, bx0 = B.x, by0 = B.y;
-          // kleinere Achse auflösen; vertikal bevorzugt, weil Labels breiter als hoch sind
-          if (oy <= ox * 1.6) {
-            const dir = A.y <= B.y ? -1 : 1, half = oy / 2;
-            A.y += dir * half; B.y -= dir * half;
-            const ay1 = A.y, by1 = B.y;
-            clampP(A); clampP(B);
-            if (A.y !== ay1) { B.y -= (ay1 - A.y); clampP(B); }
-            else if (B.y !== by1) { A.y -= (by1 - B.y); clampP(A); }
-          } else {
-            const dir = A.x <= B.x ? -1 : 1, half = ox / 2;
-            A.x += dir * half; B.x -= dir * half;
-            const ax1 = A.x, bx1 = B.x;
-            clampP(A); clampP(B);
-            if (A.x !== ax1) { B.x -= (ax1 - A.x); clampP(B); }
-            else if (B.x !== bx1) { A.x -= (bx1 - B.x); clampP(A); }
-          }
-          if (Math.abs(A.x - ax0) > 1e-2 || Math.abs(A.y - ay0) > 1e-2 || Math.abs(B.x - bx0) > 1e-2 || Math.abs(B.y - by0) > 1e-2) moved = true;
-        }
+        if (best.key !== P.pick) { P.x = best.x; P.y = best.y; P.pick = best.key; moved = true; }
       }
       if (!moved) break;
     }
+    for (const P of names) P.tg.slot = P.pick;
   }
 }
