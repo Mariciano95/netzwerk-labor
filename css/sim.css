@@ -308,7 +308,7 @@
 }
 
 .sim-cable-pill text {
-  font-size: 8.2px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: .04em;
   text-anchor: middle;
@@ -333,7 +333,7 @@
 
 .sim-fault-badge text {
   fill: #9a3412;
-  font-size: 8.6px;
+  font-size: 10px;
   font-weight: 800;
   text-anchor: middle;
   dominant-baseline: central;
@@ -397,7 +397,7 @@
 .sim-port-badge text {
   fill: var(--muted);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 600;
   text-anchor: middle;
   dominant-baseline: central;
@@ -419,7 +419,7 @@
 
 .sim-stp-badge text,
 .sim-vlan-pill text {
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: .02em;
   text-anchor: middle;
@@ -458,7 +458,7 @@
 
 .sim-trunk-pill text {
   fill: #5b21b6;
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: .02em;
   text-anchor: middle;
@@ -470,7 +470,7 @@
 }
 
 .sim-lag-pill text {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   text-anchor: middle;
   dominant-baseline: central;
@@ -508,7 +508,7 @@
 
 .sim-root-badge text {
   fill: #78350f;
-  font-size: 8.8px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: .06em;
   text-anchor: middle;
@@ -613,7 +613,7 @@
 .sim-ip-badge text {
   fill: var(--ink);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-anchor: middle;
@@ -635,7 +635,7 @@
 }
 
 .sim-ip-badge.secondary text {
-  font-size: 8.4px;
+  font-size: 9px;
 }
 
 /* Geräte-Dienst-Plaketten (OSPF, NAT, ACL, DHCP, DNS, IPv6) */
@@ -651,7 +651,7 @@
 }
 
 .sim-svc-pill text {
-  font-size: 7.8px;
+  font-size: 9.5px;
   font-weight: 800;
   letter-spacing: .03em;
   text-anchor: middle;
@@ -704,7 +704,7 @@
 
 .sim-pkt text {
   fill: var(--ink);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 800;
   text-anchor: middle;
   dominant-baseline: central;
@@ -772,7 +772,7 @@
   background: rgb(255 255 255 / .92);
   border: 1px solid var(--line-strong);
   border-radius: 9px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--muted);
   pointer-events: none;
@@ -790,7 +790,7 @@
   padding: 0 4px;
   border-radius: 4px;
   border: 1px solid var(--edge);
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.45;
 }
@@ -852,7 +852,7 @@
 .sim-port-popover small,
 .sim-port-title {
   margin: 0 0 2px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
   color: var(--muted);
@@ -932,7 +932,7 @@
   align-items: center;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   padding: 2px 7px;
@@ -1099,7 +1099,7 @@
   padding: 2px 8px;
   border: 1px solid var(--edge);
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   background: var(--sheet);
 }
@@ -1174,7 +1174,7 @@
 .sim-mac-table th {
   text-align: left;
   font-family: var(--font);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -1260,7 +1260,7 @@
 .sim-term-badge,
 .sim-term-dialect {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
@@ -1276,7 +1276,7 @@
   background: #18181b;
   color: #d4d4d8;
   padding: 1px 7px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1334,7 +1334,7 @@
   background: #27272a;
   color: #e4e4e7;
   padding: 2px 7px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   transition: background .12s, border-color .12s;
 }
@@ -1363,7 +1363,7 @@
   background: #27272a;
   color: #e4e4e7;
   padding: 1px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -1448,7 +1448,7 @@
 
 .sim-log-time {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -1462,7 +1462,7 @@
 .sim-proto-badge,
 .sim-act-badge {
   display: inline-block;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .03em;
   border: 1px solid var(--edge);
@@ -1593,7 +1593,7 @@
 }
 
 .sim-acc-badge {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: none;
   letter-spacing: 0;
@@ -1621,7 +1621,7 @@
 .sim-tag-mini {
   display: inline-flex;
   align-items: center;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   padding: 0 5px;
   line-height: 1.5;
@@ -1640,7 +1640,7 @@
 .sim-tag-mini.tag-deny { background: #ffe4e6; color: #991b1b; border-color: #dc2626; }
 
 .sim-ll-hint {
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: var(--mono);
   word-break: break-all;
@@ -1696,7 +1696,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   padding: 3px 5px;
   border-radius: 5px;
   background: var(--sheet);
@@ -1709,11 +1709,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .sim-hit-pill {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   padding: 0 5px;
@@ -1743,7 +1743,7 @@
   background: var(--sheet);
   color: var(--ink-2);
   padding: 2px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -1770,7 +1770,7 @@
   padding: 0 4px;
   border-radius: 4px;
   border: 1px solid var(--edge);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
 }
 
@@ -1811,7 +1811,7 @@
   color: var(--red);
   text-transform: none;
   letter-spacing: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1819,7 +1819,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: none;
   letter-spacing: 0;
@@ -1850,7 +1850,7 @@
 .sim-vlan-chip {
   display: inline-flex;
   align-items: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 0 6px;
   line-height: 1.55;
@@ -1887,7 +1887,7 @@
 }
 
 .sim-vlan-def {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-weight: 600;
 }
@@ -1895,7 +1895,7 @@
 .sim-del-vlan {
   padding: 1px 6px !important;
   min-width: 0 !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
 
 .sim-swport-list {
@@ -1930,7 +1930,7 @@
 }
 
 .sim-swport-peer {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-2);
   font-weight: 600;
 }
@@ -1963,7 +1963,7 @@
 
 .sim-role-pill {
   display: inline-block;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   padding: 0 5px;
   line-height: 1.5;
@@ -1985,7 +1985,7 @@
 .sim-l2-tag {
   display: inline-flex;
   align-items: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 1px 7px;
   border-radius: 5px;
@@ -2011,7 +2011,7 @@
 
 .sim-lag-status {
   display: inline-block;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   padding: 1px 6px;
   border-radius: 999px;
@@ -2201,7 +2201,7 @@
 }
 
 .sim-port-media {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   padding: 0 5px;
   border-radius: 4px;
@@ -2225,7 +2225,7 @@
 
 .sim-port-incompat {
   color: var(--red) !important;
-  font-size: 9px !important;
+  font-size: 11px !important;
   text-transform: none !important;
   letter-spacing: 0 !important;
   text-align: right;
@@ -2291,7 +2291,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 999px;
@@ -2313,7 +2313,7 @@
 }
 
 .sim-fault-field label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--muted);
   text-transform: uppercase;
@@ -2360,7 +2360,7 @@
 }
 
 .sim-timeline-meta {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -2397,7 +2397,7 @@
   border: 0;
   background: transparent;
   padding: 2px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -2413,7 +2413,7 @@
   background: var(--card-2);
   color: var(--muted);
   padding: 2px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -2431,7 +2431,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   background: var(--card-2);
   border: 1px solid var(--edge);
@@ -2515,7 +2515,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2543,7 +2543,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -2592,7 +2592,7 @@
 }
 
 .sim-pi-layer-tag {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   padding: 1px 5px;
   border-radius: 4px;
@@ -2617,7 +2617,7 @@
 
 .sim-pi-range {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -2626,7 +2626,7 @@
 
 .sim-pi-layer-sum {
   padding: 4px 8px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-2);
   border-top: 1px dashed var(--line);
 }
@@ -2684,7 +2684,7 @@
 }
 
 .sim-pi-field-desc {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.35;
 }
@@ -2703,7 +2703,7 @@
 }
 
 .sim-pi-hex-caption {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #a1a1aa;
   display: flex;
@@ -2716,7 +2716,7 @@
   flex-direction: column;
   gap: 2px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
@@ -2820,7 +2820,7 @@
   border-radius: 50%;
   background: var(--ink);
   color: var(--sheet);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -2849,7 +2849,7 @@
   background: var(--card-2);
   color: var(--ink);
   padding: 1px 7px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -2860,7 +2860,7 @@
 
 .sim-pi-hop-time {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -2873,7 +2873,7 @@
 }
 
 .sim-pi-hop-reason {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.4;
 }
@@ -2947,7 +2947,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -3072,7 +3072,7 @@
 }
 
 .sim-rack-cab-meta {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #d4d4d8;
   font-variant-numeric: tabular-nums;
@@ -3111,7 +3111,7 @@
   border: 1px solid #3f3f46;
   border-radius: 5px;
   padding: 5px 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #d4d4d8;
   display: flex;
@@ -3155,7 +3155,9 @@
   display: grid;
   place-items: center;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 10px;
+  letter-spacing: -.02em;
+  text-align: center;
   font-weight: 600;
   color: #a1a1aa;
   background: #09090b;
@@ -3170,7 +3172,7 @@
   border-radius: 5px;
   background: #18181b;
   color: #71717a;
-  font-size: 10px;
+  font-size: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3232,7 +3234,7 @@
   background: rgb(9 9 11 / .82);
   color: #f4f4f5;
   padding: 0 5px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.45;
 }
@@ -3350,7 +3352,7 @@
 }
 
 .sim-rack-desk-badge {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   padding: 1px 6px;
   border-radius: 999px;
@@ -3361,7 +3363,7 @@
 
 .sim-rack-desk-ip {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3377,7 +3379,7 @@
   border-radius: 5px;
   background: var(--card-2);
   padding: 2px 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -3414,7 +3416,7 @@
   border: 1px solid var(--edge);
   background: var(--sheet);
   font-weight: 700;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* ---------- Werkzeuge-Tab: Subnetz, Routen-Diff, Fehleranalyse (.sim-tools-*) ---------- */
@@ -3494,7 +3496,7 @@
   height: 15px;
   padding: 0 4px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   background: var(--orange);
   border: 1px solid #ea580c;
@@ -3507,7 +3509,7 @@
 }
 
 .sim-tools-kv-k {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: .04em;
@@ -3540,7 +3542,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -3573,7 +3575,7 @@
 .sim-tools-bin-legend {
   display: flex;
   gap: 10px;
-  font-size: 10px;
+  font-size: 11px;
   color: #d4d4d8;
   border-top: 1px dashed #27272a;
   padding-top: 5px;
@@ -3594,7 +3596,7 @@
 }
 
 .sim-tools-diff-meta {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -3608,7 +3610,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 1px 7px;
   border-radius: 999px;
@@ -3666,7 +3668,7 @@
 }
 
 .sim-diff-sub {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -3724,7 +3726,7 @@
 }
 
 .sim-diag-sev {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   text-transform: uppercase;
   padding: 1px 6px;
@@ -3736,7 +3738,7 @@
 .sim-diag-card.sev-warn .sim-diag-sev { background: var(--orange); color: #9a3412; border-color: #ea580c; }
 
 .sim-diag-cat {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--muted);
   text-transform: uppercase;
@@ -3759,7 +3761,7 @@
 .sim-diag-sugs {
   margin: 0;
   padding-left: 16px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   display: flex;
   flex-direction: column;
@@ -3810,7 +3812,7 @@
   padding: 5px 10px;
   background: var(--sheet);
   border-bottom: 1px solid var(--line-strong);
-  font-size: 10.5px;
+  font-size: 11px;
   flex: none;
 }
 
@@ -3841,7 +3843,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
   background: var(--card-2);
@@ -3895,7 +3897,7 @@
   background: #27272a;
   color: #f4f4f5;
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   transition: background .12s, border-color .12s;
@@ -3917,7 +3919,7 @@
   border: 1px solid #3f3f46;
   border-radius: 5px;
   padding: 4px 8px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   color: #a1a1aa;
   display: flex;
@@ -3933,7 +3935,7 @@
   border-left: 4px solid #16a34a;
   border-radius: 5px;
   padding: 6px 9px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: #e4e4e7;
   display: flex;
@@ -3953,7 +3955,7 @@
   background: #09090b;
   color: #e4e4e7;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -3974,7 +3976,7 @@
   background: #14532d;
   color: #dcfce7;
   padding: 0 5px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   line-height: 1.45;
   cursor: pointer;
@@ -4119,7 +4121,7 @@
   background: var(--sheet);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -4169,7 +4171,7 @@
   border: 1px solid var(--edge);
   background: var(--card-2);
   color: var(--ink);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -4186,14 +4188,14 @@
 }
 
 .sim-rack-path-seg {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   padding: 0 2px;
 }
 
 .sim-rack-path-explain {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-2);
   line-height: 1.45;
 }
@@ -4260,7 +4262,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -4284,7 +4286,7 @@
 }
 
 .sim-lab-dur {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
@@ -4367,7 +4369,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -4397,7 +4399,7 @@
   background: var(--card-2);
   color: var(--ink);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   box-shadow: var(--pop);
@@ -4434,7 +4436,7 @@
   border: 1px solid var(--edge);
   background: var(--yellow);
   color: var(--ink);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -4498,7 +4500,7 @@
   background: var(--sheet);
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 900;
   flex: none;
   margin-top: 1px;
@@ -4539,7 +4541,7 @@
 }
 
 .sim-lab-check-pts {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--muted);
   white-space: nowrap;
@@ -4555,7 +4557,7 @@
 }
 
 .sim-lab-check-detail {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-2);
   line-height: 1.4;
 }
@@ -4679,7 +4681,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -4737,7 +4739,7 @@
 }
 
 .src .sim-lab-cta small {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .06em;
   color: var(--muted);
@@ -4979,7 +4981,7 @@
 
   .sim-tabs .pe-seg button {
     min-height: 44px;
-    font-size: 10.8px;
+    font-size: 11px;
   }
 
   .sim-fault-grid,
@@ -5097,3 +5099,31 @@
   .sim-legend { top: 72px; }
   .sim-canvas-hint { top: 72px; max-width: calc(100% - 20px); z-index: 5; }
 }
+
+.sim-lbl-narrow { display: none; }
+#simPresetPick { min-width: 132px; }
+/* Handy: kompakte Leisten, damit die Topologie früh sichtbar ist */
+@media (max-width: 720px) {
+  .sim-lbl-opt, .sim-lbl-wide, .sim-toolbar #simPlayBtn > span, .sim-toolbar #simStepBtn > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .sim-editor-bar {
+    width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; position: relative;
+  }
+  .sim-editor-bar::-webkit-scrollbar { display: none; }
+  .sim-editor-bar > * { flex: none; }
+  .sim-editor-bar .btn.sm { padding-inline: 10px; }
+  .sim-palette { scrollbar-width: none; padding: 5px 6px; }
+  .sim-palette::-webkit-scrollbar { display: none; }
+  .sim-pal-item, .sim-dev-chip { flex: none; }
+  .sim-editor-bar .sim-select { min-height: 44px; }
+  .sim-lbl-narrow { display: inline; }
+  .sim-stage-card { gap: 8px; }
+  /* Legende unter statt über der Topologie */
+  .sim-legend { position: static; order: 1; max-width: none; border-width: 1px 0 0; border-radius: 0; justify-content: center; }
+  .sim-toolbar { gap: 6px; padding: 8px 6px; }
+  .sim-toolbar button { position: relative; }
+}
+.sim-tabs .sim-tab-badge { margin-left: 1px; padding-inline: 3px; min-width: 14px; }
+.sim-tabs .pe-seg { grid-auto-columns: auto; }

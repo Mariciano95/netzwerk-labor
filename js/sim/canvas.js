@@ -815,7 +815,7 @@ export function createCanvas(container, callbacks = {}) {
     const { stpRole = null, accessVlan = null } = opts;
     const rootG = el('g', { class: 'sim-port-group' }, parent);
 
-    const wPort = Math.max(28, label.length * 6.5 + 12);
+    const wPort = Math.max(30, label.length * 6.5 + 14);
     const hasStp = stpRole === 'RP' || stpRole === 'DP' || stpRole === 'BLK';
     const wStp = hasStp ? (stpRole === 'BLK' ? 27 : 22) : 0;
     const hasVlan = Number.isInteger(accessVlan) && accessVlan > 1;
@@ -845,7 +845,7 @@ export function createCanvas(container, callbacks = {}) {
       fill: up ? '#16a34a' : '#dc2626',
     }, pg);
     const txt = el('text', {
-      x: '3',
+      x: '4.5',
       y: '0',
       'text-anchor': 'middle',
       'font-size': '9.5',
@@ -906,7 +906,7 @@ export function createCanvas(container, callbacks = {}) {
 
   function createCablePill(parent, cableType, label) {
     const g = el('g', { class: `sim-cable-pill cable-${cableType}` }, parent);
-    const w = Math.max(26, label.length * 6.4 + 10);
+    const w = Math.max(26, label.length * 7.2 + 10);
     el('rect', {
       x: (-w / 2).toFixed(1),
       y: '-7.5',
@@ -921,7 +921,7 @@ export function createCanvas(container, callbacks = {}) {
 
   function createFaultBadge(parent, faultInfo) {
     const g = el('g', { class: `sim-fault-badge${faultInfo.cut ? ' cut' : ''}` }, parent);
-    const w = Math.max(54, faultInfo.text.length * 5.8 + 14);
+    const w = Math.max(54, faultInfo.text.length * 6.4 + 14);
     el('rect', {
       x: (-w / 2).toFixed(1),
       y: '-8.5',
@@ -975,7 +975,7 @@ export function createCanvas(container, callbacks = {}) {
     const gap = 3;
     const items = badges.map((b) => ({
       ...b,
-      w: Math.max(22, b.label.length * 5.6 + 8),
+      w: Math.max(22, b.label.length * 6.5 + 8),
     }));
     const totalW = items.reduce((acc, it) => acc + it.w, 0) + gap * (items.length - 1);
     const rowG = el('g', {
@@ -1342,7 +1342,7 @@ export function createCanvas(container, callbacks = {}) {
       // IPv6-Plakette (primär bei IPv6-only, kompakt sekundär bei Dual-Stack)
       if (v6Info.text) {
         const isSecondary = Boolean(ipText);
-        const charW = isSecondary ? 5.3 : 5.9;
+        const charW = isSecondary ? 5.5 : 6.4;
         const v6W = Math.max(68, v6Info.text.length * charW + 14);
         const h = isSecondary ? 14.5 : 17;
         const v6G = el('g', {
@@ -1931,10 +1931,10 @@ export function createCanvas(container, callbacks = {}) {
       if (d.y < minY) minY = d.y;
       if (d.y > maxY) maxY = d.y;
     }
-    // Schmal: Rand knapp halten und oben Platz für Zoomleiste und Legende lassen
+    // Schmal: Rand knapp halten und oben Platz für die Zoomleiste lassen (Legende steht darunter)
     const narrow = w < 560;
     if (narrow) pad = Math.min(pad, 12);
-    const top = narrow ? Math.min(112, h * 0.34) : 0;
+    const top = narrow ? Math.min(58, h * 0.2) : 0;
     const spanX = Math.max(160, (maxX - minX) + 130);
     const spanY = Math.max(140, (maxY - minY) + 175);
     const scale = Math.max(MIN_SCALE, Math.min(1.25, Math.min((w - pad * 2) / spanX, (h - top - pad * 2) / spanY)));

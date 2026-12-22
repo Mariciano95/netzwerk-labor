@@ -642,7 +642,7 @@ export class Stage {
       }
       const narrow = this._narrowMq.matches;
       const mh = this._mHeight;
-      this.dock.style.top = narrow ? '' : ((mh || 40) + 22) + 'px';
+      this.placeDock(narrow);
       // Explorer: flache Bühne mit schmaler Steuerleiste, daher weniger Rand; Platz für das unterste Geräte-Label bleibt
       const pe = !!this.host.closest('.pe');
       const pt = pe ? (mh ? this._mTop + mh + 14 : 70) : Math.max(70, (mh ? mh + 10 : 60) + 40);
@@ -1408,11 +1408,29 @@ export class Stage {
     if (this.motion.matches && !replay && !forcePlay) this.showRestFrame();
   }
 
+  /** Tabellen und Terminal vollständig zeigen: nach oben neben die Kennzahlen rücken, enger setzen, sonst scrollen. */
+  placeDock(narrow, ch = this.overlayControlHeight()) {
+    const d = this.dock;
+    d.classList.remove('tight');
+    d.style.bottom = narrow ? '' : (ch ? '54px' : '12px');
+    d.style.top = narrow ? '' : ((this._mHeight || 40) + 22) + 'px';
+    const over = () => d.scrollHeight > d.clientHeight + 1;
+    if (!narrow && d.children.length && over()) {
+      const own = d.firstElementChild.getBoundingClientRect(); // nur das oberste Element liegt neben den Kennzahlen
+      const hit = [...this.host.parentElement.querySelectorAll('.metric')].some((m) => m.getBoundingClientRect().right + 8 > own.left);
+      if (!hit) d.style.top = '12px';
+      if (over()) d.classList.add('tight');
+    }
+    // Reicht der Platz trotzdem nicht, ist der Rest auch per Tastatur erreichbar
+    if (d.children.length && over()) { d.tabIndex = 0; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Tabelle und Konsole, scrollbar'); }
+    else { d.removeAttribute('tabindex'); d.removeAttribute('role'); d.removeAttribute('aria-label'); }
+  }
+
   measureDock() {
     this.measureMetrics();
     const narrow = this._narrowMq.matches;
     const ch = this._ctrlH = this.overlayControlHeight();
-    this.dock.style.top = narrow ? '' : ((this._mHeight || 40) + 22) + 'px';
+    this.placeDock(narrow, ch);
     this.dock.style.setProperty('--dock-bottom', `${ch ? Math.max(48, ch) : 8}px`);
     const hasDock = this.dock.children.length > 0;
     const dw = hasDock ? this.dock.offsetWidth : 0;

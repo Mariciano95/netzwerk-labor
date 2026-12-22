@@ -344,10 +344,10 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           </div>
           <div class="sim-editor-bar">
             <div class="pe-seg sim-view-seg" role="group" aria-label="Ansicht">
-              <button type="button" id="simViewLogical" class="on" aria-pressed="true" title="Logische 2D-Topologie">Logisch</button><button type="button" id="simViewRack" aria-pressed="false" title="Physischer 19-Zoll-Rack-Planer">Physisch (19"-Rack)</button>
+              <button type="button" id="simViewLogical" class="on" aria-pressed="true" title="Logische 2D-Topologie">Logisch</button><button type="button" id="simViewRack" aria-pressed="false" title="Physischer 19-Zoll-Rack-Planer"><span class="sim-lbl-wide">Physisch (19"-Rack)</span><span class="sim-lbl-narrow" aria-hidden="true">Rack</span></button>
             </div>
             <div class="pe-seg" role="group" aria-label="Werkzeug">
-              <button type="button" id="simToolSelect" class="on" aria-pressed="true" title="Geräte auswählen und verschieben">${IC.select} Auswählen</button><button type="button" id="simToolCable" aria-pressed="false" title="Geräte per Kabel verbinden (C)">${IC.cable} Kabel</button>
+              <button type="button" id="simToolSelect" class="on" aria-pressed="true" title="Geräte auswählen und verschieben">${IC.select} <span class="sim-lbl-opt">Auswählen</span></button><button type="button" id="simToolCable" aria-pressed="false" title="Geräte per Kabel verbinden (C)">${IC.cable} <span class="sim-lbl-opt">Kabel</span></button>
             </div>
             <div class="sim-cable-picker-wrap" id="simCablePickerWrap" hidden>
               <span class="sim-cable-dot" id="simCableDot" style="background:#2563eb" aria-hidden="true"></span>
@@ -2301,7 +2301,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             ${spMode === 'trunk' ? `
               <div class="sim-swport-grid sim-swport-allowed-row">
                 <input type="text" class="sim-input sim-sp-allowed" value="${esc(allowedStr)}" placeholder="all oder 1,10,20" aria-label="Erlaubte VLANs auf ${esc(iface.name)}" title="Erlaubte VLANs (all oder Kommaliste)">
-                <button type="button" class="btn sm sim-sp-allowed-ok" style="padding:2px 7px;min-width:0;font-size:10.5px">OK</button>
+                <button type="button" class="btn sm sim-sp-allowed-ok" style="padding:2px 7px;min-width:0;font-size:11px">OK</button>
               </div>
             ` : ''}
             <div class="sim-swport-grid">
@@ -2319,12 +2319,12 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               <div class="sim-swport-grid sim-swport-l3-row">
                 <input type="text" class="sim-input sim-if-ip" value="${esc(iface.ip || '')}" placeholder="L3-IPv4 (optional)" aria-label="IPv4-Adresse für ${esc(iface.name)}">
                 <input type="text" class="sim-input sim-if-mask" value="${esc(iface.mask || '')}" placeholder="Maske" aria-label="Subnetzmaske für ${esc(iface.name)}">
-                <button type="button" class="btn sm sim-if-save" style="padding:2px 6px;min-width:0;font-size:10.5px">IP</button>
+                <button type="button" class="btn sm sim-if-save" style="padding:2px 6px;min-width:0;font-size:11px">IP</button>
               </div>
               <div class="sim-swport-grid sim-swport-l3-row">
                 <input type="text" class="sim-input sim-if-v6" value="${esc(iface.ipv6 || '')}" placeholder="IPv6 (z. B. 2001:db8::1/64)" aria-label="IPv6 für ${esc(iface.name)}">
                 <input type="text" class="sim-input sim-if-ra" value="${esc(iface.raPrefix || '')}" placeholder="RA-Präfix" aria-label="RA-Präfix für ${esc(iface.name)}">
-                <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 6px;min-width:0;font-size:10.5px">v6</button>
+                <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 6px;min-width:0;font-size:11px">v6</button>
               </div>
               ${(iface.ipv6LinkLocal || (iface.mac ? macToLinkLocal(iface.mac) : '')) ? `<div class="sim-ll-hint">LL: ${esc(iface.ipv6LinkLocal || macToLinkLocal(iface.mac))}</div>` : ''}
             ` : ''}
@@ -2354,18 +2354,18 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
                   </div>
                   <div style="display:flex;gap:4px;align-items:center">
                     <button type="button" class="sim-toggle ${svi.up ? 'up' : 'down'} sim-if-up">${svi.up ? 'Up' : 'Down'}</button>
-                    <button type="button" class="btn sm danger sim-del-logif" data-logif="${esc(svi.id)}" style="padding:1px 6px;min-width:0;font-size:10px" title="SVI entfernen">✕</button>
+                    <button type="button" class="btn sm danger sim-del-logif" data-logif="${esc(svi.id)}" style="padding:1px 6px;min-width:0;font-size:11px" title="SVI entfernen">✕</button>
                   </div>
                 </div>
                 <div class="sim-swport-grid sim-swport-l3-row">
                   <input type="text" class="sim-input sim-if-ip" value="${esc(svi.ip || '')}" placeholder="IPv4" aria-label="IPv4 für ${esc(svi.name)}">
                   <input type="text" class="sim-input sim-if-mask" value="${esc(svi.mask || '')}" placeholder="Maske" aria-label="Maske für ${esc(svi.name)}">
-                  <button type="button" class="btn sm sim-if-save" style="padding:2px 6px;min-width:0;font-size:10.5px">IP</button>
+                  <button type="button" class="btn sm sim-if-save" style="padding:2px 6px;min-width:0;font-size:11px">IP</button>
                 </div>
                 ${isL2 ? '' : `<div class="sim-swport-grid sim-swport-l3-row">
                   <input type="text" class="sim-input sim-if-v6" value="${esc(svi.ipv6 || '')}" placeholder="IPv6 CIDR" aria-label="IPv6 für ${esc(svi.name)}">
                   <input type="text" class="sim-input sim-if-ra" value="${esc(svi.raPrefix || '')}" placeholder="RA-Präfix" aria-label="RA-Präfix für ${esc(svi.name)}">
-                  <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 6px;min-width:0;font-size:10.5px">v6</button>
+                  <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 6px;min-width:0;font-size:11px">v6</button>
                 </div>
                 ${(svi.ipv6LinkLocal || (svi.mac ? macToLinkLocal(svi.mac) : '')) ? `<div class="sim-ll-hint">LL: ${esc(svi.ipv6LinkLocal || macToLinkLocal(svi.mac))}</div>` : ''}`}
               </div>
@@ -2416,12 +2416,12 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               <td>
                 <b>${esc(iface.name)}</b>
                 ${badges.length ? `<div class="sim-if-badges">${badges.join('')}</div>` : ''}
-                <div style="font-size:9.5px;color:var(--muted)">${esc(iface.mac)}</div>
+                <div style="font-size:11px;color:var(--muted)">${esc(iface.mac)}</div>
                 ${isSub
-                  ? `<div style="font-size:9.5px;color:var(--ink-2)">über ${esc(iface.parentId)}</div>`
+                  ? `<div style="font-size:11px;color:var(--ink-2)">über ${esc(iface.parentId)}</div>`
                   : conn
-                    ? `<div style="font-size:9.5px;color:var(--ink-2)">↔ ${esc(conn.peerName)}</div>`
-                    : '<div style="font-size:9.5px;color:var(--muted-2)">frei</div>'}
+                    ? `<div style="font-size:11px;color:var(--ink-2)">↔ ${esc(conn.peerName)}</div>`
+                    : '<div style="font-size:11px;color:var(--muted-2)">frei</div>'}
               </td>
               <td>
                 ${meta.l3 || dev.type === 'ap'
@@ -2433,21 +2433,21 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
                        <div class="sim-if-extra">
                          <div style="display:flex;gap:3px;align-items:center">
                            <input type="text" class="sim-input sim-if-v6" value="${esc(iface.ipv6 || '')}" placeholder="IPv6 (z. B. 2001:db8:1::1/64)" aria-label="IPv6 für ${esc(iface.name)}">
-                           <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 5px;min-width:0;font-size:10px" title="IPv6 speichern">v6</button>
+                           <button type="button" class="btn sm sim-if-v6-save" style="padding:2px 5px;min-width:0;font-size:11px" title="IPv6 speichern">v6</button>
                          </div>
                          ${isRouter ? `<input type="text" class="sim-input sim-if-ra" value="${esc(iface.raPrefix || '')}" placeholder="RA-Präfix (z. B. 2001:db8:1::/64)" aria-label="RA-Präfix für ${esc(iface.name)}">` : ''}
                          ${(iface.ipv6LinkLocal || (iface.mac ? macToLinkLocal(iface.mac) : '')) ? `<div class="sim-ll-hint">LL: ${esc(iface.ipv6LinkLocal || macToLinkLocal(iface.mac))}</div>` : ''}
                        </div>
                      ` : ''}`
-                  : '<span style="color:var(--muted);font-size:10.5px">Layer 1</span>'}
+                  : '<span style="color:var(--muted);font-size:11px">Layer 1</span>'}
               </td>
               <td style="text-align:right;white-space:nowrap;vertical-align:top">
                 <button type="button" class="sim-toggle ${iface.up ? 'up' : 'down'} sim-if-up" title="Interface ein-/ausschalten">${iface.up ? 'Up' : 'Down'}</button>
                 ${meta.l3 || dev.type === 'ap'
-                  ? `<div><button type="button" class="btn sm sim-if-save" style="margin-top:4px;padding:2px 6px;min-width:0;font-size:10.5px">OK</button></div>`
+                  ? `<div><button type="button" class="btn sm sim-if-save" style="margin-top:4px;padding:2px 6px;min-width:0;font-size:11px">OK</button></div>`
                   : ''}
                 ${isSub
-                  ? `<div><button type="button" class="btn sm danger sim-del-logif" data-logif="${esc(iface.id)}" style="margin-top:4px;padding:1px 6px;min-width:0;font-size:10px" title="Subinterface entfernen">✕</button></div>`
+                  ? `<div><button type="button" class="btn sm danger sim-del-logif" data-logif="${esc(iface.id)}" style="margin-top:4px;padding:1px 6px;min-width:0;font-size:11px" title="Subinterface entfernen">✕</button></div>`
                   : ''}
               </td>
             </tr>
@@ -2514,7 +2514,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <td><code>${esc(r.dst)}</code></td>
             <td><code>${esc(r.mask)}</code></td>
             <td><code>${esc(r.nextHop || r.iface || '—')}</code></td>
-            <td style="text-align:right"><button type="button" class="btn sm danger sim-del-route" data-ridx="${idx}" style="padding:1px 6px;min-width:0;font-size:10.5px" aria-label="Route löschen">✕</button></td>
+            <td style="text-align:right"><button type="button" class="btn sm danger sim-del-route" data-ridx="${idx}" style="padding:1px 6px;min-width:0;font-size:11px" aria-label="Route löschen">✕</button></td>
           </tr>
         `).join('')
       : '<tr><td colspan="4" style="color:var(--muted);text-align:center">Keine statischen Routen eingetragen.</td></tr>';
@@ -2528,7 +2528,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <tr>
               <td><code>${esc(r.dst)}</code></td>
               <td><code>${esc(r.nextHop || r.iface || '—')}</code></td>
-              <td style="text-align:right"><button type="button" class="btn sm danger sim-del-route6" data-r6idx="${idx}" style="padding:1px 6px;min-width:0;font-size:10px" aria-label="IPv6-Route löschen">✕</button></td>
+              <td style="text-align:right"><button type="button" class="btn sm danger sim-del-route6" data-r6idx="${idx}" style="padding:1px 6px;min-width:0;font-size:11px" aria-label="IPv6-Route löschen">✕</button></td>
             </tr>
           `).join('')
         : '<tr><td colspan="3" style="color:var(--muted);text-align:center">Keine statischen IPv6-Routen.</td></tr>';
@@ -2565,7 +2565,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-acl-rule">
               <code>${esc(n.network)} / ${esc(n.mask)}</code>
               <span class="sim-tag-mini">Area ${esc(n.area ?? 0)}</span>
-              <button type="button" class="btn sm danger sim-del-ospf-net" data-nidx="${idx}" style="padding:1px 5px;min-width:0;font-size:10px" title="Netz entfernen">✕</button>
+              <button type="button" class="btn sm danger sim-del-ospf-net" data-nidx="${idx}" style="padding:1px 5px;min-width:0;font-size:11px" title="Netz entfernen">✕</button>
             </div>
           `).join('')
         : '<div style="font-size:11px;color:var(--muted)">Noch keine OSPF-Netze angekündigt.</div>';
@@ -2654,17 +2654,17 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-acl-card">
               <div class="sim-acl-head">
                 <span>${esc(acl.name)} (${acl.rules.length})</span>
-                <button type="button" class="btn sm danger sim-del-acl" data-acl="${esc(acl.name)}" style="padding:1px 6px;min-width:0;font-size:10px">ACL löschen</button>
+                <button type="button" class="btn sm danger sim-del-acl" data-acl="${esc(acl.name)}" style="padding:1px 6px;min-width:0;font-size:11px">ACL löschen</button>
               </div>
               ${acl.rules.map((r, rIdx) => `
                 <div class="sim-acl-rule">
                   <span class="sim-tag-mini ${r.action === 'permit' ? 'tag-permit' : 'tag-deny'}">${esc(r.action)}</span>
                   <code>${esc(r.protocol)} ${esc(r.src)} → ${esc(r.dst)}${r.dstPort ? ` :${esc(r.dstPort)}` : ''}</code>
                   <span class="sim-hit-pill${r.hits ? '' : ' zero'}" title="Treffer">${esc(r.hits ?? 0)}</span>
-                  <button type="button" class="btn sm danger sim-del-acl-rule" data-acl="${esc(acl.name)}" data-ridx="${rIdx}" style="padding:0 5px;min-width:0;font-size:10px" title="Regel entfernen">✕</button>
+                  <button type="button" class="btn sm danger sim-del-acl-rule" data-acl="${esc(acl.name)}" data-ridx="${rIdx}" style="padding:0 5px;min-width:0;font-size:11px" title="Regel entfernen">✕</button>
                 </div>
               `).join('')}
-              ${acl.implicitDenyHits ? `<div style="font-size:10px;color:var(--rust)">Implizites <code>deny any any</code>: ${esc(acl.implicitDenyHits)} Treffer</div>` : ''}
+              ${acl.implicitDenyHits ? `<div style="font-size:11px;color:var(--rust)">Implizites <code>deny any any</code>: ${esc(acl.implicitDenyHits)} Treffer</div>` : ''}
             </div>
           `).join('')
         : '<div style="font-size:11px;color:var(--muted)">Noch keine ACLs definiert.</div>';
@@ -2673,13 +2673,13 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
         <tr data-acl-if="${esc(iface.id)}">
           <td><b>${esc(iface.name)}</b></td>
           <td>
-            <select class="sim-select sim-acl-bind" data-dir="in" aria-label="ACL-In für ${esc(iface.name)}" style="padding:2px 4px;font-size:10.5px">
+            <select class="sim-select sim-acl-bind" data-dir="in" aria-label="ACL-In für ${esc(iface.name)}" style="padding:2px 4px;font-size:11px">
               <option value="">—</option>
               ${aclNames.map((n) => `<option value="${esc(n)}"${iface.aclIn === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}
             </select>
           </td>
           <td>
-            <select class="sim-select sim-acl-bind" data-dir="out" aria-label="ACL-Out für ${esc(iface.name)}" style="padding:2px 4px;font-size:10.5px">
+            <select class="sim-select sim-acl-bind" data-dir="out" aria-label="ACL-Out für ${esc(iface.name)}" style="padding:2px 4px;font-size:11px">
               <option value="">—</option>
               ${aclNames.map((n) => `<option value="${esc(n)}"${iface.aclOut === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}
             </select>
@@ -2696,7 +2696,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           <div class="sim-acc-body">
             <div id="simAclErr" class="sim-inline-err"></div>
             ${aclCardsHtml}
-            <div style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:2px">Regel hinzufügen</div>
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:2px">Regel hinzufügen</div>
             <div class="sim-grid-3">
               <input type="text" class="sim-input" id="simAclName" list="simAclNameList" value="${esc(aclNames[0] || '')}" placeholder="ACL-Name" aria-label="ACL-Name">
               <datalist id="simAclNameList">${aclNames.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
@@ -2720,7 +2720,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             </div>
             <button type="button" class="btn sm" id="simAddAclRuleBtn">+ Regel anfügen</button>
             ${aclNames.length ? `
-              <div style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:4px">Interface-Bindung</div>
+              <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:4px">Interface-Bindung</div>
               <table class="sim-mini-table">
                 <thead><tr><th>Port</th><th>ACL-In</th><th>ACL-Out</th></tr></thead>
                 <tbody>${bindRows}</tbody>
@@ -2740,9 +2740,9 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-pool-card">
               <div class="sim-pool-head">
                 <span>${esc(p.name)}</span>
-                <button type="button" class="btn sm danger sim-del-pool" data-pool="${esc(p.name)}" style="padding:1px 6px;min-width:0;font-size:10px" title="Pool löschen">✕</button>
+                <button type="button" class="btn sm danger sim-del-pool" data-pool="${esc(p.name)}" style="padding:1px 6px;min-width:0;font-size:11px" title="Pool löschen">✕</button>
               </div>
-              <div style="font-size:10.5px;color:var(--ink-2)">
+              <div style="font-size:11px;color:var(--ink-2)">
                 Netz: <code>${esc(p.network)}/${esc(p.mask)}</code><br>
                 Bereich: <code>${esc(p.rangeStart)} – ${esc(p.rangeEnd)}</code>
                 ${p.gateway ? `<br>GW: <code>${esc(p.gateway)}</code>` : ''}${p.dns ? ` · DNS: <code>${esc(p.dns)}</code>` : ''}
@@ -2789,7 +2789,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               <td><span class="sim-tag-mini">${esc(rec.type)}</span></td>
               <td><code>${esc(rec.name)}</code></td>
               <td><code>${esc(rec.value)}</code></td>
-              <td style="text-align:right"><button type="button" class="btn sm danger sim-del-dns" data-dns-name="${esc(rec.name)}" data-dns-type="${esc(rec.type)}" style="padding:1px 5px;min-width:0;font-size:10px" title="Eintrag löschen">✕</button></td>
+              <td style="text-align:right"><button type="button" class="btn sm danger sim-del-dns" data-dns-name="${esc(rec.name)}" data-dns-type="${esc(rec.type)}" style="padding:1px 5px;min-width:0;font-size:11px" title="Eintrag löschen">✕</button></td>
             </tr>
           `).join('')
         : '<tr><td colspan="4" style="color:var(--muted);text-align:center">Keine DNS-Einträge vorhanden.</td></tr>';
@@ -4091,7 +4091,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           </tr>
         `).join('');
         return `
-          <div style="font-size:10.5px;font-weight:800;color:var(--ink-2)">
+          <div style="font-size:11px;font-weight:800;color:var(--ink-2)">
             ${esc(acl.name)}${binds ? ` · <span style="font-weight:600;color:var(--muted)">${esc(binds)}</span>` : ''}
           </div>
           <table class="sim-mini-table">
@@ -4281,7 +4281,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <div class="sim-section">
               <div class="sim-sec-h">
                 <span>MAC-Adresstabelle · ${esc(selDev.name)} (${macEntries.length})</span>
-                <button type="button" class="btn sm" id="simClearMacBtn" style="padding:1px 7px;min-width:0;font-size:10px" ${macEntries.length ? '' : 'disabled'}>Leeren</button>
+                <button type="button" class="btn sm" id="simClearMacBtn" style="padding:1px 7px;min-width:0;font-size:11px" ${macEntries.length ? '' : 'disabled'}>Leeren</button>
               </div>
               <table class="sim-mac-table sim-mini-table">
                 <thead><tr><th>VLAN</th><th>MAC</th><th>Port</th><th style="text-align:right">Ablauf</th></tr></thead>
