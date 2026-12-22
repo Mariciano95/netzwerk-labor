@@ -21,4 +21,4 @@ export {
 export { computeSubnetInfo, diffRouteTables } from './tools.js';
 export { getDialects } from './cli.js';
 export { createSimulation } from './simulation.js';
-export { LABS, getLabById, getLabsForLesson, evaluateLab } from './labs.js';
+export { LABS, LAB_TOPICS, getLabById, getLabsForLesson, evaluateLab } from './labs.js';

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSimulation, createDefaultDeviceSpec } from '../../js/sim/engine/index.js';
+import { createSimulation, createDefaultDeviceSpec, validateTopologyJSON } from '../../js/sim/engine/index.js';
 
 // Repository: <root>/labor + /js · published package: <root>/js
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -61,6 +61,7 @@ function buildTopology(deviceNames) {
   hub.id = 'hub';
   hub.name = 'HUB';
   hub.stpEnabled = false;
+  delete hub.rack;
   const hubTemplate = hub.interfaces.find((i) => i.media !== 'console');
   hub.interfaces = Array.from({ length: 48 }, (_, i) => makeIface(hubTemplate, `h${i}`, i, 0xee));
   let hubPort = 0;
@@ -130,6 +131,9 @@ test('every lesson command runs in the Standard CLI', () => {
       }
     }
     }
+    // Whatever the commands stored must also load again from a saved file
+    const saved = validateTopologyJSON(JSON.parse(JSON.stringify(sim.getTopology())));
+    if (!saved.ok) failures.push(`${file}: gespeicherte Topologie lädt nicht: ${saved.error}`);
   }
   assert.ok(count >= 80, `only ${count} commands checked`);
   assert.equal(failures.length, 0, `\n${failures.join('\n')}`);

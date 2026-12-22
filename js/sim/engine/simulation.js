@@ -1,5 +1,5 @@
 import { createCliSession, execCliForDevice, getCompletionsForDevice, getDialects, getPromptForDevice, } from './cli.js';
-import { BROADCAST_MAC, intToIp, ipToInt, isInSubnet, isLoopbackIp, isValidIpv4, isValidMac, isValidMask, maskToPrefix, networkAddress, normalizeMac, parseCidr, } from './ip.js';
+import { BROADCAST_MAC, intToIp, ipToInt, isInSubnet, isLoopbackIp, isValidIpv4, isValidMac, isValidMask, maskToPrefix, networkAddress, normalizeMac, parseCidr, usableHostRange, } from './ip.js';
 import { compressIpv6, ipv6CombinePrefixEui64, ipv6InPrefix, isIpv6LinkLocal, isIpv6Loopback, isValidIpv6, macToLinkLocal, parseIpv6Cidr, } from './ipv6.js';
 import { EventQueue } from './queue.js';
 import { bytesToHexArray, decodePacketLayers, encodePcapFile, encodeSummaryToWireBytes, encodeWireFrame, } from './pcap.js';
@@ -273,15 +273,6 @@ function isVlanAllowedOnPort(iface, vlanId) {
 }
 function isLogicalInterface(iface) {
     return Boolean(iface.parentId || iface.isSvi);
-}
-/** First and last assignable host address (network/broadcast excluded, except /31 and /32). */
-function usableHostRange(network, mask) {
-    const prefix = maskToPrefix(mask);
-    const net = ipToInt(networkAddress(network, mask));
-    const size = 2 ** (32 - prefix);
-    if (prefix >= 31)
-        return { first: net, last: net + size - 1 };
-    return { first: net + 1, last: net + size - 2 };
 }
 function isL3RouterDevice(dev) {
     return dev.type === 'router' || dev.type === 'l3switch' || dev.type === 'firewall';
@@ -3485,6 +3476,17 @@ export function createSimulation(initial) {
             const usedIps = new Set(device.interfaces.map((i) => i.ip).filter(Boolean));
             for (const ex of device.ext?.dhcpExcluded ?? [])
                 usedIps.add(ex);
+            if (pool.gateway)
+                usedIps.add(pool.gateway);
+            if (dhcp.giaddr)
+                usedIps.add(dhcp.giaddr);
+            // Real servers probe an address before offering it. Leases do not survive a
+            // reload, so skip every address another device already uses.
+            for (const other of topology.devices) {
+                for (const i of other.interfaces)
+                    if (i.ip && i.mac !== dhcp.clientMac)
+                        usedIps.add(i.ip);
+            }
             for (const l of leases) {
                 if (l.mac !== dhcp.clientMac)
                     usedIps.add(l.ip);
@@ -3815,7 +3817,7 @@ export function createSimulation(initial) {
             }
         }
     }
-    // Which TCP ports a device listens on. No per-device config yet: defaults by role.
+    // Which TCP ports a device listens on: defaults by role, narrowed by "set management".
     const TCP_LISTEN_BY_TYPE = {
         server: [21, 22, 25, 53, 80, 110, 143, 443, 8080],
         cloud: [80, 443],
@@ -3825,7 +3827,26 @@ export function createSimulation(initial) {
         firewall: [22, 443],
         ap: [22, 80, 443],
     };
-    function listensOnTcp(device, port) {
+    function listensOnTcp(device, port, srcIp) {
+        const m = device.ext?.management;
+        if (m && device.type !== 'server' && (port === 22 || port === 23 || port === 443)) {
+            if (port === 22 && m.ssh === false)
+                return false;
+            if (port === 23 && !m.telnet)
+                return false;
+            if (port === 443 && m.https === false)
+                return false;
+            if (m.allow?.length) {
+                const allowed = m.allow.some((net) => {
+                    const parsed = parseCidr(net);
+                    return parsed !== null && isValidIpv4(srcIp) && isInSubnet(srcIp, parsed.network, parsed.mask);
+                });
+                if (!allowed)
+                    return false;
+            }
+            if (port === 443 && m.https)
+                return true;
+        }
         return (TCP_LISTEN_BY_TYPE[device.type] ?? []).includes(port);
     }
     function replyTcp(device, srcIp, dstIp, srcPort, dstPort, flags, sessionId, isIpv6) {
@@ -3854,7 +3875,7 @@ export function createSimulation(initial) {
     }
     function handleLocalTcp(device, srcIp, dstIp, srcPort, dstPort, tcp, isIpv6) {
         if (tcp.flags === 'SYN') {
-            if (listensOnTcp(device, dstPort)) {
+            if (listensOnTcp(device, dstPort, srcIp)) {
                 replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'SYN-ACK', tcp.sessionId, isIpv6);
             }
             else {
@@ -7424,6 +7445,7 @@ export function createSimulation(initial) {
                 getIpv6Neighbors: (id) => sim.getIpv6Neighbors(id),
                 triggerSlaac: (id, ifId) => sim.triggerSlaac(id, ifId),
                 testTcp: (id, target, port) => sim.testTcp(id, target, port),
+                setDhcpPool: (id, pool) => sim.setDhcpPool(id, pool),
                 commitChange: (id, reason, l2) => {
                     if (l2)
                         recomputeL2Topology(true);

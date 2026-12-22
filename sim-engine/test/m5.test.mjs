@@ -21,23 +21,7 @@ function getStarter(id) {
 }
 
 test('M5 LABS metadata, lesson cross-links, and valid v1 start topologies', () => {
-  assert.equal(LABS.length, 11);
-  assert.deepEqual(
-    LABS.map((l) => l.id),
-    [
-      'lab-rack-layer1',
-      'lab-subnetting',
-      'lab-vlan-trunk',
-      'lab-intervlan',
-      'lab-dhcp-nat',
-      'lab-ospf-acl',
-      'lab-switch-mgmt',
-      'lab-ssh',
-      'lab-ipv6',
-      'lab-lacp',
-      'lab-stp',
-    ]
-  );
+  assert.equal(LABS.length, 21);
 
   assert.equal(getLabById('lab-rack-layer1')?.initialView, 'rack');
 
@@ -251,7 +235,7 @@ test('M5 Lab 3 (lab-intervlan): fails initially, passes after trunk allowed VLAN
   assert.equal(sim.getEventLog().length, logLenBeforeEval);
 });
 
-test('M5 Lab 4 (lab-dhcp-nat): fails initially, passes both before and after live DHCP lease', () => {
+test('M5 Lab 4 (lab-dhcp-nat): fails initially, needs the live DHCP lease, passes after it', () => {
   const lab = getLabById('lab-dhcp-nat');
   const sim = createSimulation(cloneTopology(lab.startTopology));
 
@@ -285,8 +269,8 @@ test('M5 Lab 4 (lab-dhcp-nat): fails initially, passes both before and after liv
   // Case A: Evaluate immediately without student running dhclient live
   const logLenA = sim.getEventLog().length;
   const evalA = evaluateLab(sim, lab.id);
-  assert.equal(evalA.passed, true, `Case A failed: ${JSON.stringify(evalA.checks.filter((c) => !c.passed))}`);
-  assert.equal(evalA.score, 100);
+  assert.equal(evalA.passed, false, 'without a lease on PC1 the lab is not done');
+  assert.equal(evalA.checks.find((c) => c.id === 'pc1-dhcp').passed, false);
   assert.equal(sim.getEventLog().length, logLenA);
   // Live PC1 must still not have been mutated by evaluateLab
   assert.equal(sim.getTopology().devices.find((d) => d.id === 'pc-1').interfaces[0].ip, undefined);

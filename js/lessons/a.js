@@ -65,7 +65,7 @@ const ethernetFrame = {
       m: { FELD: 'Typ (EtherType)', BYTE: '2', ZWECK: 'Protokoll drin' },
       text: [`2 Byte <b>Typ</b> ${en('EtherType')} sagen dem Empfänger, an wen er den Inhalt weiterreicht. <code>0x0800</code> heißt: drin steckt ein IPv4-Paket.`,
         'PC B packt aus und gibt das Paket an seine IPv4-Software. Ein Wert bis 1500 wäre dagegen eine <b>Längenangabe</b> (altes 802.3-Format), ab 0x0600 (1536) ist es ein Typ.'],
-      tip: '0x8100 ist kein Inhalt, sondern der Anfang eines 802.1Q-Tags. Den kennst du aus der Lektion „Trunks“.' },
+      tip: '0x8100 ist kein Inhalt, sondern der Anfang eines 802.1Q-Tags. Den lernst du später in der Lektion „Trunks“ kennen.' },
     { title: 'Nutzdaten: 46 bis 1500 Byte', tag: 'TECHNIK', hi: ['a', 'sw'], tables: FRAME(3),
       flows: [{ path: ['a', 'sw', 'b'], kind: 'bcast', label: 'ARP 28 B + 18 B Padding', hop: 1.2 }],
       m: { FELD: 'Nutzdaten', BYTE: '46–1500', ZWECK: 'das Paket' },
@@ -271,7 +271,7 @@ const ihNet = {
 const IH = (hi = []) => ({ a: { title: 'IPv4-Header · Paket von PC A', cols: ['Feld', 'Bit', 'Wert'], rows: [
   ['Version', '4', '4'], ['IHL', '4', '5 (= 20 Byte)'], ['DSCP + ECN', '6 + 2', '0'], ['Total Length', '16', '60'],
   ['Identification', '16', '0x1c46'], ['Flags', '3', 'DF'], ['Fragment Offset', '13', '0'],
-  ['TTL', '8', '128'], ['Protocol', '8', '6 (TCP)'], ['Header Checksum', '16', '0xb1e6'],
+  ['TTL', '8', '128'], ['Protocol', '8', '6 (TCP)'], ['Header Checksum', '16', '0x5a07'],
   ['Quell-IP', '32', '192.168.1.10'], ['Ziel-IP', '32', '192.168.2.20'],
 ].map((c, i) => ({ c, hi: hi.includes(i) })) } });
 const FR = { a: { title: 'Fragmente · gleiche Identification', cols: ['#', 'Total Length', 'MF', 'Offset'], rows: [

@@ -1,7 +1,9 @@
-import { isInSubnet, isValidIpv4, isValidMask, maskToPrefix, networkAddress, parseCidr } from './ip.js';
+import { ipToInt, isInSubnet, isValidIpv4, isValidMask, maskToPrefix, networkAddress, parseCidr } from './ip.js';
 import { compressIpv6, ipv6InPrefix, macToLinkLocal, parseIpv6Cidr } from './ipv6.js';
 import { createSimulation } from './simulation.js';
-import { computeAutoRackLayout, createDefaultDeviceSpec } from './topology.js';
+import { applyBestPracticeRack, labLink, labTopo, setIp } from './lab-helpers.js';
+import { TOPIC_LABS } from './labs-topics.js';
+import { createDefaultDeviceSpec } from './topology.js';
 import type {
   CableType,
   DeviceSpec,
@@ -9,6 +11,7 @@ import type {
   LabCheckResult,
   LabCheckSpec,
   LabDefinition,
+  LabTopic,
   LabEvaluationResult,
   RouteSource,
   SimEvent,
@@ -16,19 +19,8 @@ import type {
   TopologyJSON,
 } from './types.js';
 
-function applyBestPracticeRack(topo: TopologyJSON): TopologyJSON {
-  const layout = computeAutoRackLayout(topo);
-  for (const dev of topo.devices) {
-    const slot = layout[dev.id];
-    if (slot) {
-      dev.rack = slot;
-    }
-  }
-  return topo;
-}
-
 /* ==========================================================================
- * 6 Built-in FISI Labs (German, vendor-neutral, 100% deterministic)
+ * Built-in FISI Labs (German, vendor-neutral, 100% deterministic)
  * ========================================================================== */
 
 function buildLabRackLayer1Topology(): TopologyJSON {
@@ -64,7 +56,7 @@ function buildLabRackLayer1Topology(): TopologyJSON {
   return {
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 1: Layer-1 & 19"-Rack-Fehlersuche',
+    name: 'Layer-1 & 19"-Rack-Fehlersuche',
     devices: [pc1, sw1, r1, srv1],
     links: [
       {
@@ -142,7 +134,7 @@ function buildLabSubnettingTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 2: Subnetting & Statisches Routing',
+    name: 'Subnetting & Statisches Routing',
     devices: [pc1, r1, r2, pc2],
     links: [
       {
@@ -221,7 +213,7 @@ function buildLabVlanTrunkTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 3: VLANs & 802.1Q-Trunk',
+    name: 'VLANs & 802.1Q-Trunk',
     devices: [pc1, pc2, sw1, sw2, pc3, pc4],
     links: [
       {
@@ -318,7 +310,7 @@ function buildLabIntervlanTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 4: Inter-VLAN-Routing (ROAS)',
+    name: 'Inter-VLAN-Routing (ROAS)',
     devices: [pc1, pc2, sw1, r1],
     links: [
       {
@@ -393,7 +385,7 @@ function buildLabDhcpNatTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 5: DHCP, DNS & NAT/PAT',
+    name: 'DHCP, DNS & NAT/PAT',
     devices: [pc1, sw1, r1, isp, srv1],
     links: [
       {
@@ -510,7 +502,7 @@ function buildLabOspfAclTopology(): TopologyJSON {
   return applyBestPracticeRack({
     schema: 'netzwerk-labor-topo',
     version: 1,
-    name: 'Lab 6: OSPF & ACL-Troubleshooting',
+    name: 'OSPF & ACL-Troubleshooting',
     devices: [pc1, r1, r2, r3, srv1],
     links: [
       {
@@ -564,49 +556,10 @@ function buildLabOspfAclTopology(): TopologyJSON {
 }
 
 /* --------------------------------------------------------------------------
- * Labs 7–11: management address, secure remote access, IPv6, LACP, STP
+ * Management address, secure remote access, IPv6, LACP, STP
  * ------------------------------------------------------------------------ */
 
-function labLink(
-  id: string,
-  a: DeviceSpec,
-  aIf: string,
-  b: DeviceSpec,
-  bIf: string,
-  cableType: CableType = 'straight',
-  speedMbps = 1000
-): TopologyJSON['links'][number] {
-  return {
-    id,
-    a: { deviceId: a.id, ifaceId: aIf },
-    b: { deviceId: b.id, ifaceId: bIf },
-    up: true,
-    speedMbps,
-    latencyMs: 12,
-    cableType,
-  };
-}
-
-function setIp(dev: DeviceSpec, ifaceId: string, ip: string, mask: string): void {
-  const iface = dev.interfaces.find((i) => i.id === ifaceId);
-  if (iface) {
-    iface.ip = ip;
-    iface.mask = mask;
-  }
-}
-
-function labTopo(name: string, devices: DeviceSpec[], links: TopologyJSON['links']): TopologyJSON {
-  return applyBestPracticeRack({
-    schema: 'netzwerk-labor-topo',
-    version: 1,
-    name,
-    devices,
-    links,
-    settings: { dialect: 'standard' },
-  });
-}
-
-/** Lab 7: An access switch gets a management address (SVI) and a default gateway. */
+/** An access switch gets a management address (SVI) and a default gateway. */
 function buildLabSwitchMgmtTopology(): TopologyJSON {
   const admin = createDefaultDeviceSpec('pc', 1, 90, 120);
   admin.name = 'Admin-PC';
@@ -627,7 +580,7 @@ function buildLabSwitchMgmtTopology(): TopologyJSON {
   setIp(pc3, 'eth0', '192.168.1.11', '255.255.255.0');
   pc3.routes = [{ dst: '0.0.0.0', mask: '0.0.0.0', nextHop: '192.168.1.1' }];
 
-  return labTopo('Lab 7: Management-Adresse für einen Switch', [admin, r1, sw1, pc2, pc3], [
+  return labTopo('Management-Adresse für einen Switch', [admin, r1, sw1, pc2, pc3], [
     labLink('link-1', admin, 'eth0', r1, 'eth1', 'crossover'),
     labLink('link-2', r1, 'eth0', sw1, 'eth0'),
     labLink('link-3', pc2, 'eth0', sw1, 'eth1'),
@@ -635,7 +588,7 @@ function buildLabSwitchMgmtTopology(): TopologyJSON {
   ]);
 }
 
-/** Lab 8: Remote administration only via SSH; Telnet stays closed. */
+/** Remote administration only via SSH; Telnet stays closed. */
 function buildLabSshTopology(): TopologyJSON {
   const admin = createDefaultDeviceSpec('pc', 1, 90, 230);
   admin.name = 'Admin-PC';
@@ -665,14 +618,14 @@ function buildLabSshTopology(): TopologyJSON {
   setIp(srv1, 'eth0', '10.0.50.20', '255.255.255.0');
   srv1.routes = [{ dst: '0.0.0.0', mask: '0.0.0.0', nextHop: '10.0.50.1' }];
 
-  return labTopo('Lab 8: Fernzugriff nur per SSH', [admin, sw1, r1, srv1], [
+  return labTopo('Fernzugriff nur per SSH', [admin, sw1, r1, srv1], [
     labLink('link-1', admin, 'eth0', sw1, 'eth0'),
     labLink('link-2', sw1, 'eth1', r1, 'eth0'),
     labLink('link-3', r1, 'eth1', srv1, 'eth0', 'crossover'),
   ]);
 }
 
-/** Lab 9: Two IPv6 LANs with SLAAC behind two routers. */
+/** Two IPv6 LANs with SLAAC behind two routers. */
 function buildLabIpv6Topology(): TopologyJSON {
   const pc1 = createDefaultDeviceSpec('pc', 1, 90, 230);
   pc1.interfaces[0].slaac = true;
@@ -694,7 +647,7 @@ function buildLabIpv6Topology(): TopologyJSON {
   const pc2 = createDefaultDeviceSpec('pc', 2, 720, 230);
   pc2.interfaces[0].slaac = true;
 
-  const topo = labTopo('Lab 9: IPv6 mit SLAAC und statischen Routen', [pc1, r1, r2, pc2], [
+  const topo = labTopo('IPv6 mit SLAAC und statischen Routen', [pc1, r1, r2, pc2], [
     labLink('link-1', pc1, 'eth0', r1, 'eth0', 'crossover'),
     labLink('link-2', r1, 'eth1', r2, 'eth0', 'crossover'),
     labLink('link-3', r2, 'eth1', pc2, 'eth0', 'crossover'),
@@ -706,7 +659,7 @@ function buildLabIpv6Topology(): TopologyJSON {
   return warm.getTopology();
 }
 
-/** Lab 10: Two parallel uplinks between two switches bundled with LACP. */
+/** Two parallel uplinks between two switches bundled with LACP. */
 function buildLabLacpTopology(): TopologyJSON {
   const pc1 = createDefaultDeviceSpec('pc', 1, 90, 230);
   setIp(pc1, 'eth0', '10.1.1.10', '255.255.255.0');
@@ -722,7 +675,7 @@ function buildLabLacpTopology(): TopologyJSON {
   const srv1 = createDefaultDeviceSpec('server', 1, 730, 230);
   setIp(srv1, 'eth0', '10.1.1.20', '255.255.255.0');
 
-  return labTopo('Lab 10: Link-Aggregation mit LACP', [pc1, sw1, sw2, srv1], [
+  return labTopo('Link-Aggregation mit LACP', [pc1, sw1, sw2, srv1], [
     labLink('link-1', pc1, 'eth0', sw1, 'eth2'),
     labLink('link-2', sw1, 'eth0', sw2, 'eth0', 'crossover'),
     labLink('link-3', sw1, 'eth1', sw2, 'eth1', 'crossover'),
@@ -730,7 +683,7 @@ function buildLabLacpTopology(): TopologyJSON {
   ]);
 }
 
-/** Lab 11: Three switches in a triangle; the wrong switch has won the root election. */
+/** Three switches in a triangle; the wrong switch has won the root election. */
 function buildLabStpTopology(): TopologyJSON {
   const core = createDefaultDeviceSpec('switch', 1, 400, 110);
   core.name = 'Core-SW';
@@ -753,7 +706,7 @@ function buildLabStpTopology(): TopologyJSON {
   const pc2 = createDefaultDeviceSpec('pc', 2, 700, 420);
   setIp(pc2, 'eth0', '10.2.0.11', '255.255.255.0');
 
-  return labTopo('Lab 11: Spanning Tree und Root Bridge', [core, dist, acc, pc1, srv1, pc2], [
+  return labTopo('Spanning Tree und Root Bridge', [core, dist, acc, pc1, srv1, pc2], [
     labLink('link-1', core, 'eth0', dist, 'eth0', 'crossover'),
     labLink('link-2', core, 'eth1', acc, 'eth0', 'crossover'),
     labLink('link-3', dist, 'eth1', acc, 'eth1', 'crossover'),
@@ -763,9 +716,20 @@ function buildLabStpTopology(): TopologyJSON {
   ]);
 }
 
-export const LABS: LabDefinition[] = [
+/** Topics follow the order of the course. */
+export const LAB_TOPICS: LabTopic[] = [
+  { id: 'switching', title: 'Geräte & Switching', lessons: ['geraete', 'kabel', 'cli', 'switch-if', 'etherchannel'] },
+  { id: 'vlan', title: 'VLANs & Spanning Tree', lessons: ['vlans', 'trunks', 'roas', 'stp', 'rstp'] },
+  { id: 'routing', title: 'Subnetting & Routing', lessons: ['subnetting', 'vlsm', 'routing', 'static', 'ospf'] },
+  { id: 'ipv6', title: 'IPv6', lessons: ['ipv6', 'ipv6-typen', 'ipv6-routing'] },
+  { id: 'dienste', title: 'IP-Dienste', lessons: ['dhcp', 'dns', 'nat'] },
+  { id: 'sicherheit', title: 'Sicherheit', lessons: ['sec-basics', 'ssh', 'acl', 'port-sec'] },
+];
+
+const BASE_LABS: LabDefinition[] = [
   {
     id: 'lab-rack-layer1',
+    topic: 'switching',
     title: 'Layer-1 & 19"-Rack-Fehlersuche',
     subtitle: 'Stromversorgung, Glasfaser-Uplink & serielle Konsole',
     difficulty: 'Einstieg',
@@ -829,6 +793,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-subnetting',
+    topic: 'routing',
     title: 'Subnetting & Statisches Routing',
     subtitle: '/26-Subnetzmaske korrigieren & Rückroute ergänzen',
     difficulty: 'Einstieg',
@@ -844,7 +809,7 @@ export const LABS: LabDefinition[] = [
     hints: [
       'Vergleiche die Subnetzmaske von R2:eth1 (255.255.255.192 = /26) mit PC2:eth0 — dort steht aktuell noch 255.255.255.0 (/24).',
       'Ein Ping braucht immer Hin- UND Rückweg: R1 kennt 192.168.20.64/26, aber R2 weiß noch nicht, wie Pakete zurück nach 192.168.10.0/26 gelangen.',
-      'Im Reiter "Konfig" von R2 unter "Statische Routen" Ziel 192.168.10.0, Maske 255.255.255.192, Next-Hop 10.0.0.1 hinzufügen (oder per CLI: "route add 192.168.10.0/26 via 10.0.0.1").',
+      'Im Reiter "Konfig" von R2 unter "Statische Routen" Ziel 192.168.10.0, Maske 255.255.255.192, Next-Hop 10.0.0.1 hinzufügen (oder per CLI: "set route 192.168.10.0/26 via 10.0.0.1").',
     ],
     maxPoints: 100,
     startTopology: buildLabSubnettingTopology(),
@@ -899,6 +864,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-vlan-trunk',
+    topic: 'vlan',
     title: 'VLANs & 802.1Q-Trunk',
     subtitle: 'VLAN 10 & 20 über zwei Switches sauber trennen',
     difficulty: 'Einstieg',
@@ -960,6 +926,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-intervlan',
+    topic: 'vlan',
     title: 'Inter-VLAN-Routing (Router-on-a-Stick)',
     subtitle: '802.1Q-Subinterface auf R1 & Trunk-Filter reparieren',
     difficulty: 'Mittel',
@@ -1019,6 +986,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-dhcp-nat',
+    topic: 'dienste',
     title: 'DHCP, DNS & NAT/PAT ins Internet',
     subtitle: 'Automatische Client-Konfiguration & PAT-Overload auf R1',
     difficulty: 'Mittel',
@@ -1088,6 +1056,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-ospf-acl',
+    topic: 'routing',
     title: 'OSPF & ACL-Troubleshooting',
     subtitle: 'Fehlendes OSPF-Netz ankündigen & ACL-Regelreihenfolge korrigieren',
     difficulty: 'Prüfungsnah',
@@ -1157,6 +1126,7 @@ export const LABS: LabDefinition[] = [
   },
   {
     id: 'lab-switch-mgmt',
+    topic: 'switching',
     title: 'Management-Adresse für einen Switch',
     subtitle: 'SVI in VLAN 1 und Default-Gateway für den Fernzugriff',
     difficulty: 'Einstieg',
@@ -1217,6 +1187,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-ssh',
+    topic: 'sicherheit',
     title: 'Fernzugriff nur per SSH',
     subtitle: 'ACL korrigieren: SSH erlauben, Telnet sperren',
     difficulty: 'Einstieg',
@@ -1232,7 +1203,7 @@ export const LABS: LabDefinition[] = [
     hints: [
       'Eine ACL wird von oben nach unten gelesen. Die erste passende Regel entscheidet, alle weiteren werden ignoriert.',
       'Die Reihenfolge stimmt schon, aber die Aktionen der ersten beiden Regeln sind vertauscht. Richtig ist "deny tcp any any port 23" und "permit tcp any any port 22". Beide müssen vor "permit ip any any" stehen: Stünde die Sammelregel oben, würde sie Telnet zuerst erlauben. Ohne die Sammelregel am Ende sperrt das implizite Deny den ganzen übrigen Verkehr.',
-      'Teste vom Admin-PC mit "curl 10.0.99.1:22" und "curl 10.0.99.1:23". Im Simulator baut curl dabei nur die TCP-Verbindung auf, ähnlich wie "nc -zv" in der Praxis. Im Mitschnitt siehst du, ob ein SYN-ACK oder ein Reset zurückkommt.',
+      'Teste vom Admin-PC mit "curl 10.0.99.1:22" und "curl 10.0.99.1:23". Im Simulator baut curl dabei nur die TCP-Verbindung auf, ähnlich wie "nc -zv" in der Praxis. Im Mitschnitt siehst du den Unterschied: Bei offenem Port kommt ein SYN-ACK zurück. Verwirft die ACL das Paket, kommt gar keine Antwort und curl meldet eine Zeitüberschreitung.',
     ],
     maxPoints: 100,
     startTopology: buildLabSshTopology(),
@@ -1284,6 +1255,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-ipv6',
+    topic: 'ipv6',
     title: 'IPv6 mit SLAAC und statischen Routen',
     subtitle: 'Router-Advertisement aktivieren und Rückroute ergänzen',
     difficulty: 'Mittel',
@@ -1337,6 +1309,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-lacp',
+    topic: 'switching',
     title: 'Link-Aggregation mit LACP',
     subtitle: 'Zwei Uplinks zu einem logischen Port bündeln',
     difficulty: 'Mittel',
@@ -1383,6 +1356,7 @@ export const LABS: LabDefinition[] = [
 
   {
     id: 'lab-stp',
+    topic: 'vlan',
     title: 'Spanning Tree und Root Bridge',
     subtitle: 'Die richtige Root Bridge per Priorität festlegen',
     difficulty: 'Mittel',
@@ -1405,10 +1379,10 @@ export const LABS: LabDefinition[] = [
     checks: [
       {
         id: 'core-root',
-        label: 'Core-SW ist die Root Bridge',
+        label: 'Core-SW ist Root Bridge mit Priorität 4096, Etage2-SW steht wieder auf 32768',
         points: 40,
         kind: 'stp-root',
-        params: { deviceId: 'sw-2', rootDeviceId: 'sw-1', lowestPriorityAmong: ['sw-1', 'sw-2', 'sw-3'] },
+        params: { deviceId: 'sw-2', rootDeviceId: 'sw-1', lowestPriorityAmong: ['sw-1', 'sw-2', 'sw-3'], priorities: { 'sw-1': 4096, 'sw-3': 32768 } },
       },
       {
         id: 'one-blocked',
@@ -1434,6 +1408,13 @@ export const LABS: LabDefinition[] = [
     ],
   },
 ];
+
+const LEVELS = ['Einstieg', 'Mittel', 'Prüfungsnah'];
+const labRank = (l: LabDefinition): number =>
+  LAB_TOPICS.findIndex((t) => t.id === l.topic) * LEVELS.length + LEVELS.indexOf(l.difficulty);
+
+/** Ordered by topic, inside a topic from beginner to exam level. */
+export const LABS: LabDefinition[] = [...BASE_LABS, ...TOPIC_LABS].sort((a, b) => labRank(a) - labRank(b));
 
 export function getLabById(id: string): LabDefinition | undefined {
   return LABS.find((l) => l.id === id);
@@ -1713,8 +1694,20 @@ function evaluateCheck(
       if (liveDev && liveIf && !liveIf.dhcp) {
         return makeResult(
           false,
-          `${liveDev.name}:${ifaceId} ist statisch konfiguriert. Stelle die Schnittstelle auf DHCP um (ip address dhcp).`
+          `${liveDev.name}:${ifaceId} ist statisch konfiguriert. Stelle die Schnittstelle im Reiter "Konfig" auf DHCP um.`
         );
+      }
+
+      // The student has to request the address; the probe below only shows that the pool still works
+      const liveCheck = checkDeviceBinding(liveTopo);
+      if (liveCheck.ok && typeof p.rangeStart === 'string' && typeof p.rangeEnd === 'string') {
+        const n = ipToInt(liveIf!.ip!);
+        if (n < ipToInt(p.rangeStart) || n > ipToInt(p.rangeEnd)) {
+          return makeResult(false, `${liveDev!.name} hat ${liveIf!.ip}, gefordert ist eine Adresse von ${p.rangeStart} bis ${p.rangeEnd}. Passe den Bereich an und fordere neu an ("dhclient").`);
+        }
+      }
+      if (!liveCheck.ok) {
+        return makeResult(false, poolExists ? `${liveCheck.detail} Fordere auf dem PC eine Adresse an ("dhclient").` : `${liveCheck.detail} Es gibt noch keinen passenden DHCP-Pool.`);
       }
 
       // Always prove DHCP with a fresh DORA on the isolated probe copy.
@@ -2129,6 +2122,14 @@ function evaluateCheck(
           );
         }
       }
+      if (p.priorities && typeof p.priorities === 'object') {
+        for (const [id, want] of Object.entries(p.priorities as Record<string, number>)) {
+          const have = findDevice(topo, id)?.stpPriority ?? 32768;
+          if (have !== want) {
+            return makeResult(false, `${findDevice(topo, id)?.name ?? id} hat Priorität ${have}, gefordert ist ${want}.`);
+          }
+        }
+      }
       if (typeof p.blockedPorts === 'number') {
         const among = Array.isArray(p.among) ? p.among.map(String) : [deviceId];
         const blocked = among.flatMap((id) =>
@@ -2171,11 +2172,20 @@ function evaluateCheck(
       const prefix = String(p.prefix ?? '');
       const dev = findDevice(probeSim.getTopology(), deviceId);
       if (!dev) return makeResult(false, `Gerät "${deviceId}" existiert nicht.`);
-      const addr = dev.interfaces
-        .filter((i) => i.slaac && i.ipv6)
-        .map((i) => String(i.ipv6).split('/')[0])
-        .find((a) => ipv6InPrefix(a, prefix));
-      if (addr) return makeResult(true, `${dev.name} hat per SLAAC ${addr} aus ${prefix}.`);
+      const iface = dev.interfaces.find((i) => i.slaac && i.ipv6 && ipv6InPrefix(String(i.ipv6).split('/')[0], prefix));
+      if (iface) {
+        // An address alone proves nothing: SLAAC on the probe must arrive at the same one
+        const addr = String(iface.ipv6).split('/')[0];
+        probeSim.configureIpv6(deviceId, iface.id, { ipv6: null });
+        const started = probeSim.triggerSlaac(deviceId, iface.id);
+        if (started.ok) probeSim.runToIdle();
+        const again = findDevice(probeSim.getTopology(), deviceId)?.interfaces.find((i) => i.id === iface.id)?.ipv6;
+        if (again && String(again).split('/')[0] === addr) {
+          return makeResult(true, `${dev.name} hat per SLAAC ${addr} aus ${prefix}.`);
+        }
+        probeSim.configureIpv6(deviceId, iface.id, { ipv6: iface.ipv6 });
+        return makeResult(false, `${dev.name} hat ${addr}, aber nicht per SLAAC. Entferne die feste Adresse, lass den Router ${prefix} ankündigen und stoße "slaac" an.`);
+      }
       return makeResult(false, `${dev.name} bekommt per SLAAC keine Adresse aus ${prefix}. Kündigt ein Router dieses Präfix an?`);
     }
 
@@ -2200,6 +2210,31 @@ function evaluateCheck(
         return makeResult(false, `${svi.name} hat ${svi.ip ?? 'keine IP'}/${svi.mask ? maskToPrefix(svi.mask) : '?'}, erwartet ${p.ip}/${maskToPrefix(String(p.mask))}.`);
       }
       return makeResult(true, `${svi.name} auf ${dev.name}: ${svi.ip}/${maskToPrefix(svi.mask!)}.`);
+    }
+
+    case 'ssh-setup': {
+      const dev = findDevice(liveTopo, String(p.deviceId ?? ''));
+      if (!dev) return makeResult(false, `Gerät "${String(p.deviceId)}" existiert nicht.`);
+      const bits = dev.ext?.sshKeyBits ?? 0;
+      const minBits = Number(p.minBits ?? 2048);
+      if (!bits) return makeResult(false, `${dev.name} hat keinen SSH-Schlüssel.`);
+      if (bits < minBits) return makeResult(false, `Der SSH-Schlüssel auf ${dev.name} hat ${bits} Bit, gefordert sind ${minBits}.`);
+      if (dev.ext?.management?.ssh !== true) return makeResult(false, `SSH ist auf ${dev.name} nicht ausdrücklich eingeschaltet.`);
+      return makeResult(true, `${dev.name}: SSH an, Schlüssel mit ${bits} Bit.`);
+    }
+
+    case 'port-security': {
+      const dev = findDevice(liveTopo, String(p.deviceId ?? ''));
+      const iface = dev?.interfaces.find((i) => i.id === p.ifaceId);
+      if (!dev || !iface) return makeResult(false, `Prüfregel für ${String(p.deviceId)} ungültig.`);
+      const where = `${dev.name}:${iface.name}`;
+      const ps = iface.ext?.portSecurity;
+      if (iface.ext?.blocked) return makeResult(false, `${where} ist nach einem Verstoß gesperrt. Entsperre den Port mit "set interface ${iface.name} up".`);
+      if (!ps?.enabled) return makeResult(false, `Port Security ist auf ${where} nicht eingeschaltet.`);
+      if (ps.max !== p.max) return makeResult(false, `${where} erlaubt ${ps.max} MAC-Adressen, gefordert ist ${String(p.max)}.`);
+      if (ps.violation !== p.violation) return makeResult(false, `${where} reagiert mit "${ps.violation}", gefordert ist "${String(p.violation)}".`);
+      if (p.bpduGuard === true && !iface.ext?.bpduGuard) return makeResult(false, `Auf ${where} fehlt BPDU Guard.`);
+      return makeResult(true, `${where}: Port Security an, höchstens ${ps.max} MAC, Reaktion ${ps.violation}${p.bpduGuard === true ? ', BPDU Guard an' : ''}.`);
     }
 
     case 'route6-exists': {

@@ -11,12 +11,13 @@
  * the topology and is applied by the engine (simulation.ts).
  * ========================================================================== */
 
-import { formatCidr, ipToInt, isInSubnet, isValidIpv4, maskToPrefix, parseCidr } from './ip.js';
+import { formatCidr, intToIp, ipToInt, isInSubnet, isValidIpv4, maskToPrefix, parseCidr, usableHostRange } from './ip.js';
 import { isValidIpv6 } from './ipv6.js';
 import type { CliContext } from './cli.js';
 import type {
   CliResult,
   DeviceExtConfig,
+  DhcpPoolSpec,
   DeviceSpec,
   InterfaceExtConfig,
   InterfaceSpec,
@@ -53,6 +54,10 @@ function notFound(device: DeviceSpec, name: string, prompt: string): CliResult {
 function dext(device: DeviceSpec): DeviceExtConfig {
   if (!device.ext) device.ext = {};
   return device.ext;
+}
+
+function isVlanId(token: string): boolean {
+  return /^\d{1,4}$/.test(token) && Number(token) >= 1 && Number(token) <= 4094;
 }
 
 function iext(iface: InterfaceSpec): InterfaceExtConfig {
@@ -293,7 +298,7 @@ function runningConfig(ctx: CliContext, device: DeviceSpec): string[] {
   if (e.management) {
     const m = e.management;
     if (!m.telnet) lines.push('set management telnet disable');
-    if (m.ssh) lines.push('set management ssh enable');
+    if (m.ssh !== undefined) lines.push(`set management ssh ${m.ssh ? 'enable' : 'disable'}`);
     if (m.https) lines.push('set management https enable');
     if (m.loginLocal) lines.push('set management login local-users');
     if (m.idleTimeoutMin) lines.push(`set management idle-timeout ${m.idleTimeoutMin}`);
@@ -496,13 +501,17 @@ export function execStandardExt(
     if (target === 'ssh') {
       const e = device.ext ?? {};
       const m = e.management;
-      if (!e.sshKeyBits) return out(true, ['SSH: aus (kein Host-Schlüssel). Erzeugen mit "set ssh key rsa 2048".'], prompt);
+      if (!e.sshKeyBits) {
+        return out(true, [m?.ssh === false
+          ? 'SSH: aus.'
+          : 'SSH: an (Voreinstellung im Simulator), noch ohne eigenen Host-Schlüssel. Erzeugen mit "set ssh key rsa 2048".'], prompt);
+      }
       return out(true, [`SSH ${m?.ssh === false ? 'aus' : 'an'} · v${e.sshVersion ?? 2} · Host-Schlüssel RSA ${e.sshKeyBits} Bit · Timeout 120 s · 3 Versuche`, `Benutzer: ${(e.users ?? []).map((u) => u.name).join(', ') || 'keine'}`], prompt);
     }
     if (target === 'management') {
-      const m = device.ext?.management ?? { telnet: true, ssh: false, loginLocal: false };
+      const m = device.ext?.management ?? { telnet: true, loginLocal: false };
       return out(true, [
-        `Telnet ${m.telnet ? 'an' : 'aus'} · SSH ${m.ssh ? `v${device.ext?.sshVersion ?? 2} an` : 'aus'} · HTTPS ${m.https ? 'an' : 'aus'}`,
+        `Telnet ${m.telnet ? 'an' : 'aus'} · SSH ${m.ssh !== false ? `v${device.ext?.sshVersion ?? 2} an` : 'aus'} · HTTPS ${m.https ? 'an' : 'aus'}`,
         `Anmeldung: ${m.loginLocal ? 'lokale Benutzer' : 'nur Passwort'} · Leerlauf: ${m.idleTimeoutMin ?? 10} min`,
         `Erlaubt von: ${(m.allow ?? []).join(', ') || 'überall'}`,
       ], prompt);
@@ -583,7 +592,7 @@ export function execStandardExt(
       const [, prefix, a, b] = range;
       const from = Number(a);
       const to = Number(b);
-      if (to < from || to - from > 64) return out(false, [`Ungültiger Bereich "${name}".`], prompt);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < from || to - from > 64) return out(false, [`Ungültiger Bereich "${name}".`], prompt);
       const names: string[] = [];
       for (let n = from; n <= to; n++) {
         const f = findIface(device, `${prefix}${n}`);
@@ -685,7 +694,7 @@ export function execStandardExt(
       } else if (val === 'disable' || val === 'off') {
         ps.enabled = false;
         msg = `${iface.name}: Port Security aus.`;
-      } else if (val === 'max' && tokens[5] && /^\d+$/.test(tokens[5])) {
+      } else if (val === 'max' && tokens[5] && /^\d{1,9}$/.test(tokens[5])) {
         ps.max = Math.max(1, Math.min(64, Number(tokens[5])));
         msg = `${iface.name}: höchstens ${ps.max} MAC-Adressen.`;
       } else if (val === 'sticky') {
@@ -744,7 +753,7 @@ export function execStandardExt(
         else x.arpInspectionTrust = val === 'trust' || undefined;
         if (!x.dhcpSnoopingTrust) delete x.dhcpSnoopingTrust;
         if (!x.arpInspectionTrust) delete x.arpInspectionTrust;
-      } else if (val === 'rate-limit' && tokens[5] && /^\d+$/.test(tokens[5])) {
+      } else if (val === 'rate-limit' && tokens[5] && /^\d{1,9}$/.test(tokens[5])) {
         if (isDs) x.dhcpSnoopingRate = Number(tokens[5]);
         else x.arpInspectionRate = Number(tokens[5]);
       } else {
@@ -837,43 +846,52 @@ export function execStandardExt(
     }
     if (lower[2] === 'pool' && tokens[3]) {
       const name = tokens[3];
-      const key = lower[4];
-      const pools = device.dhcpPools ?? (device.dhcpPools = []);
-      let pool = pools.find((p) => p.name === name);
-      if (key === 'network') {
-        const parsed = tokens[5] ? parseCidr(tokens[5]) : null;
-        if (!parsed) return out(false, ['Verwendung: set dhcp pool <name> network <cidr>'], prompt);
-        const first = parsed.prefix >= 31 ? parsed.network : [24, 16, 8, 0].map((s) => ((ipToInt(parsed.network) + 1) >>> s) & 0xff).join('.');
-        const bc = (ipToInt(parsed.network) | (~ipToInt(parsed.mask) >>> 0)) >>> 0;
-        const last = [24, 16, 8, 0].map((s) => ((bc - 1) >>> s) & 0xff).join('.');
-        if (!pool) {
-          pool = { name, network: parsed.network, mask: parsed.mask, rangeStart: first, rangeEnd: last };
-          pools.push(pool);
-        } else {
-          pool.network = parsed.network;
-          pool.mask = parsed.mask;
-          pool.rangeStart = first;
-          pool.rangeEnd = last;
+      if (lower[4] === 'exclude' && tokens[5]) return full(`set dhcp exclude ${tokens[5]}`);
+      const usage = 'Verwendung: set dhcp pool <name> network <cidr> | range <von> <bis> | gateway <ip> | dns <ip> | lease <sekunden> (auch hintereinander)';
+      const existing = (device.dhcpPools ?? []).find((p) => p.name === name);
+      let draft: DhcpPoolSpec | undefined = existing ? { ...existing } : undefined;
+      const done: string[] = [];
+      if (tokens.length < 5) return out(false, [usage], prompt);
+      // Read every option of the line; nothing is stored until all of them are valid
+      for (let i = 4; i < tokens.length; ) {
+        const key = lower[i];
+        const val = tokens[i + 1] ?? '';
+        if (key === 'network') {
+          const parsed = parseCidr(val);
+          if (!parsed) return out(false, ['Verwendung: set dhcp pool <name> network <cidr>'], prompt);
+          const { first, last } = usableHostRange(parsed.network, parsed.mask);
+          draft = { ...(draft ?? {}), name, network: parsed.network, mask: parsed.mask, rangeStart: intToIp(first), rangeEnd: intToIp(last) };
+          done.push(`${parsed.network}/${parsed.prefix}`);
+          i += 2;
+          continue;
         }
-        ctx.commitChange(device.id, `DHCP-Pool ${name}`);
-        return out(true, [`DHCP-Pool ${name}: ${parsed.network}/${parsed.prefix}, vergibt ${first} bis ${last}.`], prompt);
+        if (!draft) return out(false, [`Pool "${name}" gibt es noch nicht. Zuerst: set dhcp pool ${name} network <cidr>`], prompt);
+        if (key === 'range') {
+          const dashed = val.includes('-');
+          const [from, to] = dashed ? val.split('-') : [val, tokens[i + 2] ?? ''];
+          if (!isValidIpv4(from) || !isValidIpv4(to)) return out(false, [usage], prompt);
+          draft.rangeStart = from;
+          draft.rangeEnd = to;
+          i += dashed ? 2 : 3;
+          continue;
+        }
+        if ((key === 'gateway' || key === 'router' || key === 'default-router') && isValidIpv4(val)) {
+          draft.gateway = val;
+          done.push(`Gateway ${val}`);
+        } else if (key === 'dns' && isValidIpv4(val)) {
+          draft.dns = val;
+          done.push(`DNS ${val}`);
+        } else if (key === 'lease' && /^\d{1,9}$/.test(val) && Number(val) > 0) {
+          draft.leaseTimeSec = Number(val);
+          done.push(`Lease ${val} s`);
+        } else {
+          return out(false, [`"${tokens.slice(i).join(' ')}" passt hier nicht.`, usage], prompt);
+        }
+        i += 2;
       }
-      if (key === 'exclude' && tokens[5]) return full(`set dhcp exclude ${tokens[5]}`);
-      if (!pool) return out(false, [`Pool "${name}" gibt es noch nicht. Zuerst: set dhcp pool ${name} network <cidr>`], prompt);
-      if (key === 'range' && tokens[5] && tokens[6] && isValidIpv4(tokens[5]) && isValidIpv4(tokens[6])) {
-        pool.rangeStart = tokens[5];
-        pool.rangeEnd = tokens[6];
-      } else if ((key === 'gateway' || key === 'router' || key === 'default-router') && tokens[5] && isValidIpv4(tokens[5])) {
-        pool.gateway = tokens[5];
-      } else if (key === 'dns' && tokens[5] && isValidIpv4(tokens[5])) {
-        pool.dns = tokens[5];
-      } else if (key === 'lease' && tokens[5] && /^\d+$/.test(tokens[5])) {
-        pool.leaseTimeSec = Number(tokens[5]);
-      } else {
-        return out(false, ['Verwendung: set dhcp pool <name> network <cidr> | range <von> <bis> | gateway <ip> | dns <ip> | lease <sekunden>'], prompt);
-      }
-      ctx.commitChange(device.id, `DHCP-Pool ${name}`);
-      return out(true, [`DHCP-Pool ${name}: ${key} ${tokens.slice(5).join(' ')}.`], prompt);
+      const res = ctx.setDhcpPool(device.id, draft!);
+      if (!res.ok) return out(false, [res.error ?? 'DHCP-Pool ungültig.'], prompt);
+      return out(true, [`DHCP-Pool ${name}: ${[...done, `vergibt ${draft!.rangeStart} bis ${draft!.rangeEnd}`].join(', ')}.`], prompt);
     }
     return out(false, ['Verwendung: set dhcp pool <name> … | set dhcp exclude <ip>[-<ip>]'], prompt);
   }
@@ -928,7 +946,7 @@ export function execStandardExt(
       return out(true, [`VRRP-Gruppe ${grp} auf ${iface.name}: virtuelle IP ${vip}, virtuelle MAC ${st?.virtualMac ?? ''}.${st ? ` Zustand: ${st.state === 'master' ? 'Master' : st.state === 'backup' ? 'Backup' : 'Init'}.` : ''}`], prompt);
     }
     if (!g) return out(false, [`Gruppe ${grp} gibt es noch nicht. Zuerst: set vrrp ${grp} interface <if> ip <virtuelle-IP>`], prompt);
-    if (lower[3] === 'priority' && tokens[4] && /^\d+$/.test(tokens[4])) {
+    if (lower[3] === 'priority' && tokens[4] && /^\d{1,9}$/.test(tokens[4])) {
       const p = Number(tokens[4]);
       if (p < 1 || p > 254) return out(false, ['Priorität 1 bis 254. 255 bekommt automatisch der Besitzer der virtuellen IP.'], prompt);
       g.priority = p;
@@ -950,7 +968,7 @@ export function execStandardExt(
 
   if (sub === 'ssh') {
     const e = dext(device);
-    if (lower[2] === 'key' && lower[3] === 'rsa' && tokens[4] && /^\d+$/.test(tokens[4])) {
+    if (lower[2] === 'key' && lower[3] === 'rsa' && tokens[4] && /^\d{1,9}$/.test(tokens[4])) {
       const bits = Number(tokens[4]);
       if (bits < 2048) return out(false, [`${bits} Bit sind zu schwach. Mindestens 2048 Bit.`], prompt);
       e.sshKeyBits = bits;
@@ -980,7 +998,7 @@ export function execStandardExt(
 
   if (sub === 'management') {
     const e = dext(device);
-    const m = e.management ?? (e.management = { telnet: true, ssh: false, loginLocal: false });
+    const m = e.management ?? (e.management = { telnet: true, loginLocal: false });
     const what = lower[2];
     const v = lower[3];
     let msg: string;
@@ -992,7 +1010,7 @@ export function execStandardExt(
       if (!(e.users ?? []).length) return out(false, ['Es gibt noch keinen lokalen Benutzer: set user <name> password <passwort>'], prompt);
       m.loginLocal = true;
       msg = 'Anmeldung nur mit lokalem Benutzer und Passwort.';
-    } else if (what === 'idle-timeout' && tokens[3] && /^\d+$/.test(tokens[3])) {
+    } else if (what === 'idle-timeout' && tokens[3] && /^\d{1,9}$/.test(tokens[3])) {
       m.idleTimeoutMin = Number(tokens[3]);
       msg = `Abmeldung nach ${m.idleTimeoutMin} min ohne Eingabe.`;
     } else if (what === 'allow' && tokens[3] && parseCidr(tokens[3])) {
@@ -1015,7 +1033,7 @@ export function execStandardExt(
     if (lower[2] === 'server' && tokens[3] && isValidIpv4(tokens[3])) {
       sl.servers = sl.servers.filter((s) => s.ip !== tokens[3]).concat({ ip: tokens[3], level: level ?? 6 });
       msg = `Syslog an ${tokens[3]} (UDP 514), Stufe 0 bis ${level ?? 6}.`;
-    } else if (lower[2] === 'buffer' && lower[3] === 'size' && tokens[4] && /^\d+$/.test(tokens[4])) {
+    } else if (lower[2] === 'buffer' && lower[3] === 'size' && tokens[4] && /^\d{1,9}$/.test(tokens[4])) {
       sl.bufferSize = Number(tokens[4]);
       if (level !== undefined) sl.bufferLevel = level;
       msg = `Lokaler Puffer ${sl.bufferSize} Byte, Stufe 0 bis ${sl.bufferLevel ?? 7}.`;
@@ -1047,7 +1065,7 @@ export function execStandardExt(
     const e = dext(device);
     const ds = e.dhcpSnooping ?? (e.dhcpSnooping = { enabled: false, vlans: [] });
     if (lower[2] === 'enable' || lower[2] === 'disable') ds.enabled = lower[2] === 'enable';
-    else if (lower[2] === 'vlan' && tokens[3] && /^\d+$/.test(tokens[3])) ds.vlans = Array.from(new Set([...ds.vlans, Number(tokens[3])])).sort((a, b) => a - b);
+    else if (lower[2] === 'vlan' && tokens[3] && isVlanId(tokens[3])) ds.vlans = Array.from(new Set([...ds.vlans, Number(tokens[3])])).sort((a, b) => a - b);
     else return out(false, ['Verwendung: set dhcp-snooping enable|disable | vlan <id>'], prompt);
     ctx.commitChange(device.id, 'DHCP Snooping');
     return out(true, [`DHCP Snooping ${ds.enabled ? 'an' : 'aus'} · VLANs ${ds.vlans.join(',') || '–'}.`], prompt);
@@ -1056,7 +1074,7 @@ export function execStandardExt(
   if (sub === 'arp-inspection') {
     const e = dext(device);
     const ai = e.arpInspection ?? (e.arpInspection = { vlans: [], static: [] });
-    if (lower[2] === 'vlan' && tokens[3] && /^\d+$/.test(tokens[3])) {
+    if (lower[2] === 'vlan' && tokens[3] && isVlanId(tokens[3])) {
       ai.vlans = Array.from(new Set([...ai.vlans, Number(tokens[3])])).sort((a, b) => a - b);
       ctx.commitChange(device.id, 'ARP Inspection');
       return out(true, [`ARP Inspection in VLAN ${tokens[3]}: ARP-Pakete werden gegen die Snooping-Tabelle geprüft.`], prompt);
@@ -1065,6 +1083,7 @@ export function execStandardExt(
       const mac = tokens[5].toLowerCase();
       if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) return out(false, [`Ungültige MAC "${tokens[5]}".`], prompt);
       const vlan = lower[6] === 'vlan' && tokens[7] ? Number(tokens[7]) : undefined;
+      if (vlan !== undefined && !isVlanId(tokens[7])) return out(false, [`Ungültige VLAN-ID "${tokens[7]}" (1 bis 4094).`], prompt);
       ai.static = ai.static.filter((s) => s.ip !== tokens[3]).concat({ ip: tokens[3], mac, ...(vlan ? { vlan } : {}) });
       ctx.commitChange(device.id, 'ARP Inspection');
       return out(true, [`Statischer Eintrag: ${tokens[3]} gehört zu ${mac}${vlan ? ` (VLAN ${vlan})` : ''}.`], prompt);

@@ -3,6 +3,7 @@
    Szenario, Aufgaben-Checkliste, Live-Auswertung & progressive Hinweise
    ========================================================================= */
 import { icon } from '../icons.js';
+import { LAB_TOPICS } from './meta.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -282,6 +283,7 @@ export function createLabPanel(
         </div>
 
         <div class="sim-lab-head">
+          <small class="kicker">${esc(LAB_TOPICS.find((t) => t.id === lab.topic)?.title || '')}</small>
           <h2 class="sim-lab-title">${esc(lab.title)}</h2>
           ${lab.subtitle ? `<p class="sim-lab-subtitle">${esc(lab.subtitle)}</p>` : ''}
           <div class="sim-lab-meta">

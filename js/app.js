@@ -5,6 +5,7 @@ import { Stage } from './scene.js';
 import { SECTIONS, ALL, LIVE, GLOSSARY } from './course.js';
 import { PROTOCOLS, META, TRIES } from './protocols.js';
 import {
+  LAB_TOPICS,
   SIM_LABS,
   SIM_PRESETS,
   SIM_STORAGE_KEY,
@@ -621,7 +622,7 @@ const simPresetSearchText = (p) => (p._st ||= [
   ...(p.topology?.devices || []).flatMap((d) => [d.type, d.name]),
 ].filter(Boolean).join(' ').toLowerCase());
 const simLabSearchText = (l) => (l._st ||= [
-  'simulator', 'lab', 'aufgabe', 'übung', 'praxis', 'fisi',
+  'simulator', 'lab', 'aufgabe', 'übung', 'praxis', 'fisi', LAB_TOPICS.find((t) => t.id === l.topic)?.title,
   l.id, l.title, l.subtitle, l.desc, l.scenario, l.difficulty,
   ...(l.relatedLessons || []), ...(l.lessonIds || []), ...(l.tags || []),
 ].filter(Boolean).join(' ').toLowerCase());
@@ -1121,7 +1122,7 @@ function renderStep(lesson, i, s, direction) {
 function renderQuiz(lesson) {
   const answers = new Map();
   const n = lesson.steps.length;
-  let round = lesson.quiz.map((q, i) => ({ i, order: q.a.map((_, ai) => ai) }));
+  let round = lesson.quiz.map((q, i) => ({ i, order: shuffle(q.a.map((_, ai) => ai)) }));
   let retry = false;
   const panel = $('#stepPanel');
   const continueLink = () => {
@@ -1733,6 +1734,8 @@ save config</pre></div></div>
 let placementOpen = false;
 let placementSubmitted = false;
 let placementDraft = {};
+// Einmal pro Seitenaufruf gemischt, damit die Reihenfolge beim Neuzeichnen gleich bleibt
+const placementOrder = new Map(PLACEMENT.map((q) => [q.n, shuffle(q.opts.map((_, i) => i))]));
 const commitNotes = new Map();
 const commitOpen = new Set();
 
@@ -1822,7 +1825,8 @@ function renderPlacementCard() {
         return `<div class="pf-place-q" data-n="${q.n}">
           <div class="pf-place-qt"><span class="n" style="display:block;font-size:11px;color:var(--muted-2);font-weight:600;margin-bottom:2px">Etappe ${+q.n} · ${esc(sec.title)}</span><b>${esc(q.q)}</b></div>
           <div class="pf-place-opts">
-            ${q.opts.map((opt, idx) => {
+            ${placementOrder.get(q.n).map((idx) => {
+              const opt = q.opts[idx];
               const cls = ['pf-place-opt'];
               if (picked === idx) cls.push('is-selected');
               if (showEval && idx === q.ok) cls.push('is-right');

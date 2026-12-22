@@ -20,6 +20,7 @@ import {
   networkAddress,
   normalizeMac,
   parseCidr,
+  usableHostRange,
 } from './ip.js';
 import {
   compressIpv6,
@@ -629,15 +630,6 @@ function isVlanAllowedOnPort(iface: InterfaceSpec, vlanId: number): boolean {
 
 function isLogicalInterface(iface: InterfaceSpec): boolean {
   return Boolean(iface.parentId || iface.isSvi);
-}
-
-/** First and last assignable host address (network/broadcast excluded, except /31 and /32). */
-function usableHostRange(network: string, mask: string): { first: number; last: number } {
-  const prefix = maskToPrefix(mask);
-  const net = ipToInt(networkAddress(network, mask));
-  const size = 2 ** (32 - prefix);
-  if (prefix >= 31) return { first: net, last: net + size - 1 };
-  return { first: net + 1, last: net + size - 2 };
 }
 
 function isL3RouterDevice(dev: DeviceSpec): boolean {
@@ -4386,6 +4378,13 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
 
       const usedIps = new Set<string>(device.interfaces.map((i) => i.ip).filter(Boolean) as string[]);
       for (const ex of device.ext?.dhcpExcluded ?? []) usedIps.add(ex);
+      if (pool.gateway) usedIps.add(pool.gateway);
+      if (dhcp.giaddr) usedIps.add(dhcp.giaddr);
+      // Real servers probe an address before offering it. Leases do not survive a
+      // reload, so skip every address another device already uses.
+      for (const other of topology.devices) {
+        for (const i of other.interfaces) if (i.ip && i.mac !== dhcp.clientMac) usedIps.add(i.ip);
+      }
       for (const l of leases) {
         if (l.mac !== dhcp.clientMac) usedIps.add(l.ip);
       }
@@ -4783,7 +4782,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     }
   }
 
-  // Which TCP ports a device listens on. No per-device config yet: defaults by role.
+  // Which TCP ports a device listens on: defaults by role, narrowed by "set management".
   const TCP_LISTEN_BY_TYPE: Partial<Record<DeviceSpec['type'], number[]>> = {
     server: [21, 22, 25, 53, 80, 110, 143, 443, 8080],
     cloud: [80, 443],
@@ -4793,7 +4792,21 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     firewall: [22, 443],
     ap: [22, 80, 443],
   };
-  function listensOnTcp(device: DeviceSpec, port: number): boolean {
+  function listensOnTcp(device: DeviceSpec, port: number, srcIp: string): boolean {
+    const m = device.ext?.management;
+    if (m && device.type !== 'server' && (port === 22 || port === 23 || port === 443)) {
+      if (port === 22 && m.ssh === false) return false;
+      if (port === 23 && !m.telnet) return false;
+      if (port === 443 && m.https === false) return false;
+      if (m.allow?.length) {
+        const allowed = m.allow.some((net) => {
+          const parsed = parseCidr(net);
+          return parsed !== null && isValidIpv4(srcIp) && isInSubnet(srcIp, parsed.network, parsed.mask);
+        });
+        if (!allowed) return false;
+      }
+      if (port === 443 && m.https) return true;
+    }
     return (TCP_LISTEN_BY_TYPE[device.type] ?? []).includes(port);
   }
 
@@ -4840,7 +4853,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
     isIpv6: boolean
   ): void {
     if (tcp.flags === 'SYN') {
-      if (listensOnTcp(device, dstPort)) {
+      if (listensOnTcp(device, dstPort, srcIp)) {
         replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'SYN-ACK', tcp.sessionId, isIpv6);
       } else {
         replyTcp(device, srcIp, dstIp, srcPort, dstPort, 'RST', tcp.sessionId, isIpv6);
@@ -8947,6 +8960,7 @@ export function createSimulation(initial?: TopologyJSON): Simulation {
         getIpv6Neighbors: (id) => sim.getIpv6Neighbors(id),
         triggerSlaac: (id, ifId) => sim.triggerSlaac(id, ifId),
         testTcp: (id, target, port) => sim.testTcp(id, target, port),
+        setDhcpPool: (id, pool) => sim.setDhcpPool(id, pool),
         commitChange: (id, reason, l2) => {
           if (l2) recomputeL2Topology(true);
           else {

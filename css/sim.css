@@ -4586,11 +4586,73 @@
   align-self: flex-start;
 }
 
+/* ---------- Simulator-Landing-Page: Labs nach Themen ---------- */
+.sim-sec-h h2 {
+  font: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+}
+
+.sim-topic-intro {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.sim-topic {
+  margin-top: 26px;
+}
+
+.sim-topic-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.sim-topic-head h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.sim-topic-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-topic-count.is-done {
+  color: #15803d;
+}
+
+.sim-topic-lessons {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
 /* ---------- Simulator-Landing-Page: Geführte FISI-Labs Grid ---------- */
 .sim-lab-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 14px;
+}
+
+/* Vier Labs: 2 × 2 statt einer einzelnen Karte in der zweiten Reihe */
+@media (min-width: 720px) {
+  .sim-lab-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Das volle Szenario steht im Lab */
+.sim-lab-idx-card > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .sim-lab-idx-card {

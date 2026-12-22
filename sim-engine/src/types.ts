@@ -708,9 +708,20 @@ export type LabCheckKind =
   | 'lag-up'
   | 'ipv6-slaac'
   | 'route6-exists'
-  | 'svi-ip';
+  | 'svi-ip'
+  | 'port-security'
+  | 'ssh-setup';
 
 export type LabDifficulty = 'Einstieg' | 'Mittel' | 'Prüfungsnah';
+
+export type LabTopicId = 'switching' | 'vlan' | 'routing' | 'ipv6' | 'dienste' | 'sicherheit';
+
+export interface LabTopic {
+  id: LabTopicId;
+  title: string;
+  /** Lesson ids that prepare for the labs of this topic. */
+  lessons: string[];
+}
 
 export interface LabCheckSpec {
   id: string;
@@ -722,6 +733,7 @@ export interface LabCheckSpec {
 
 export interface LabDefinition {
   id: string;
+  topic: LabTopicId;
   title: string;
   subtitle: string;
   difficulty: LabDifficulty;
@@ -943,7 +955,8 @@ export interface DeviceExtConfig {
   sshVersion?: number;
   management?: {
     telnet: boolean;
-    ssh: boolean;
+    /** undefined = simulator default: SSH answers without an explicit setup. */
+    ssh?: boolean;
     https?: boolean;
     loginLocal: boolean;
     idleTimeoutMin?: number;

@@ -21,6 +21,7 @@ import type {
   CliResult,
   DeviceSpec,
   DhcpLease,
+  DhcpPoolSpec,
   DialectInfo,
   DnsRecordType,
   InterfaceSpec,
@@ -115,6 +116,7 @@ export interface CliContext {
   getIpv6Neighbors(deviceId: string): Ipv6NeighborEntry[];
   triggerSlaac(deviceId: string, ifaceId?: string): ProbeStartResult;
   testTcp(fromDeviceId: string, targetHostOrIp: string, port: number): ProbeStartResult;
+  setDhcpPool(deviceId: string, pool: DhcpPoolSpec): OpResult;
   /** Neutral-CLI extensions mutate device.ext directly, then commit (recompute + state event). */
   commitChange(deviceId: string, reason: string, l2?: boolean): void;
   getVrrpStatus(deviceId: string): VrrpGroupStatus[];

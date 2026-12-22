@@ -134,3 +134,12 @@ export function generateMac(deviceSeed, ifaceIndex) {
     const hex = (v) => v.toString(16).padStart(2, '0');
     return `02:00:${hex(b2)}:${hex(b3)}:${hex(b4)}:${hex(b5)}`;
 }
+/** First and last assignable host address (network/broadcast excluded, except /31 and /32). */
+export function usableHostRange(network, mask) {
+    const prefix = maskToPrefix(mask);
+    const net = ipToInt(networkAddress(network, mask));
+    const size = 2 ** (32 - prefix);
+    if (prefix >= 31)
+        return { first: net, last: net + size - 1 };
+    return { first: net + 1, last: net + size - 2 };
+}

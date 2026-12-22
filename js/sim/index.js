@@ -30,6 +30,8 @@ import { createPacketInspector, downloadPcapBytes } from './inspector.js';
 import { createRackView } from './rack.js';
 import { createToolsPanel } from './tools.js';
 import { createLabPanel } from './labs.js';
+import { LAB_TOPICS } from './meta.js';
+import { LIVE } from '../course.js';
 import { icon } from '../icons.js';
 
 const STORAGE_KEY = 'netzwerk-labor-sim';
@@ -4541,7 +4543,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     const saved = store.savedTopologies || [];
     const solvedCount = labs.filter((l) => isLabSolved(l.id)).length;
 
-    const labCards = labs.map((lab) => {
+    const labCard = (lab) => {
       const prog = store.labs?.[lab.id];
       const solved = isLabSolved(lab.id);
       const score = Number.isFinite(prog?.bestScore) ? prog.bestScore : Number.isFinite(prog?.score) ? prog.score : 0;
@@ -4573,6 +4575,23 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <span>${solved ? 'Erneut öffnen →' : 'Lab starten →'}</span>
           </div>
         </a>
+      `;
+    };
+
+    // Nach Thema gruppiert, innerhalb des Themas vom Einstieg bis prüfungsnah
+    const topicSections = LAB_TOPICS.map((topic) => {
+      const own = labs.filter((l) => l.topic === topic.id);
+      const done = own.filter((l) => isLabSolved(l.id)).length;
+      const lessons = topic.lessons.map((id) => LIVE.find((l) => l.id === id)).filter(Boolean);
+      return `
+        <section class="sim-topic" id="thema-${esc(topic.id)}" aria-labelledby="themaTitel-${esc(topic.id)}">
+          <div class="sim-topic-head">
+            <h3 id="themaTitel-${esc(topic.id)}">${esc(topic.title)}</h3>
+            <span class="sim-topic-count${done === own.length ? ' is-done' : ''}">${done === own.length ? icon('check', 12) : ''} ${done}/${own.length} gelöst</span>
+          </div>
+          <p class="sim-topic-lessons">Lektionen dazu: ${lessons.map((l) => `<a href="#/l/${esc(l.id)}/1">${esc(l.title)}</a>`).join(' · ')}</p>
+          <div class="sim-lab-grid">${own.map(labCard).join('')}</div>
+        </section>
       `;
     }).join('');
 
@@ -4628,10 +4647,11 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
       ${labs.length ? `
         <div class="sim-sec-h sim-section-h page-h">
-          <span>GEFÜHRTE FISI-LABS (${labs.length})</span>
+          <h2>GEFÜHRTE FISI-LABS (${labs.length})</h2>
           <span>${solvedCount}/${labs.length} gelöst · automatische Auswertung</span>
         </div>
-        <div class="sim-lab-grid">${labCards}</div>
+        <p class="sim-topic-intro">Jedes Thema beginnt mit einem Einstieg und endet prüfungsnah. Fang dort an, wo du in den Lektionen gerade bist.</p>
+        ${topicSections}
       ` : ''}
 
       <h2 class="sim-section-h page-h">STARTER-TOPOLOGIEN (${presets.length})</h2>

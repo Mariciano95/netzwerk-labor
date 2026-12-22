@@ -2,7 +2,7 @@
 
 von Robert Marić
 
-Interaktiver Lernkurs Netzwerktechnik für Fachinformatiker:innen (Systemintegration): 45 Lektionen mit 3D-Netzwerken, Lernpfad mit Einstufungstest, Ladezeit-Labor, Abfragen, Übungen mit Fehler-Schwerpunkten, Spickzettel, Glossar, Protokoll-Explorer (21 Protokolle) und interaktivem Netzwerk-Simulator mit 19"-Rack-Planer und 6 geführten FISI-Labs.
+Interaktiver Lernkurs Netzwerktechnik für Fachinformatiker:innen (Systemintegration): 45 Lektionen mit 3D-Netzwerken, Lernpfad mit Einstufungstest, Ladezeit-Labor, Abfragen, Übungen mit Fehler-Schwerpunkten, Spickzettel, Glossar, Protokoll-Explorer (21 Protokolle) und interaktivem Netzwerk-Simulator mit 19"-Rack-Planer und 21 geführten FISI-Labs.
 
 ## Funktionen im Überblick
 
@@ -11,7 +11,7 @@ Interaktiver Lernkurs Netzwerktechnik für Fachinformatiker:innen (Systemintegra
 - **Ladezeit-Labor mit 2-Minuten-Experimenten**: Interaktiver Ablauf einer Webseiten-Anfrage (DNS → TCP → TLS 1.2/1.3 → HTTP/Keep-Alive) mit 4 geführten 2-Minuten-Experimenten, Vorhersagefragen und direkt anklickbarem Segment-Empfangsfach für gezielten Paketverlust.
 - **Übungsbereich & Fehler-Schwerpunkte**: Spaced Repetition (*Fällig*), **Endlos-Rechnen** (unbegrenzte Binär- und Subnetting-Aufgaben), Üben nach Modul, gemischter Modus sowie eine **Fehler-Schwerpunkte**-Übersicht auf Startseite und Übungsseite, die schwache Themen gezielt hervorhebt.
 - **Protokoll-Explorer** für 21 Protokolle mit 3D-Topologie, Sequenzdiagramm, Paketmitschnitt, Byte-Ansicht und Aufgaben.
-- **Netzwerk-Simulator** mit logischer 2D-Topologie und physischem **19"-Rack-Planer** (Front-/Rückansicht), realistischen Kabel- und Port-Typen (RJ-45, Glasfaser SFP/SFP+, Konsole RS-232, Seriell WAN), Paket-Inspektor mit Byte-/Hex-Ansicht und **PCAP-Export** (Wireshark-kompatibel), Link-Fehlerinjektion (Latenz, Verlust, MTU, Kabelbruch), **Fehlersuche-Drills** (*Absichtlich kaputt machen*) sowie **6 geführten FISI-Labs** (inkl. **Layer-1 & 19"-Rack-Fehlersuche** mit Stromversorgung, Glasfaser-Uplink und serieller Konsole) mit fokussiertem Lab-Modus und automatischer Auswertung.
+- **Netzwerk-Simulator** mit logischer 2D-Topologie und physischem **19"-Rack-Planer** (Front-/Rückansicht), realistischen Kabel- und Port-Typen (RJ-45, Glasfaser SFP/SFP+, Konsole RS-232, Seriell WAN), Paket-Inspektor mit Byte-/Hex-Ansicht und **PCAP-Export** (Wireshark-kompatibel), Link-Fehlerinjektion (Latenz, Verlust, MTU, Kabelbruch), **Fehlersuche-Drills** (*Absichtlich kaputt machen*) sowie **21 geführten FISI-Labs** in sechs Themen, jeweils vom Einstieg bis prüfungsnah (inkl. **Layer-1 & 19"-Rack-Fehlersuche** mit Stromversorgung, Glasfaser-Uplink und serieller Konsole) mit fokussiertem Lab-Modus und automatischer Auswertung.
 - **Glossar-Suche** mit Sofortfilter sowie globale Suche über Lektionen, Begriffe, Protokolle, Simulator-Vorlagen und Labs.
 - **JSON-Export und -Import** zum Sichern oder Übertragen des eigenen Lernfortschritts (inkl. Einstufung) und eigener Topologien zwischen Geräten (rein lokal im Browser).
 

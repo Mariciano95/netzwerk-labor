@@ -8,6 +8,7 @@ import {
   normalizeMac,
   parseCidr,
 } from './ip.js';
+import { invalidDeviceExt, invalidInterfaceExt } from './ext-validate.js';
 import {
   compressIpv6,
   ipv6CombinePrefixEui64,
@@ -450,7 +451,9 @@ export function createDefaultDeviceSpec(
   }));
 
   const isSwitch = type === 'switch' || type === 'l3switch';
-  const rack = defaultRackPlacement(type, safeIndex);
+  // A rack has 48 units; further devices start unmounted
+  const slot = defaultRackPlacement(type, safeIndex);
+  const rack = slot && slot.u + slot.heightU - 1 <= 48 ? slot : undefined;
   return {
     id: `${meta.idPrefix}-${safeIndex}`,
     type,
@@ -894,6 +897,13 @@ export function validateTopologyJSON(raw: unknown): ValidationResult<TopologyJSO
         ...(isRecord(iface.ext) ? { ext: JSON.parse(JSON.stringify(iface.ext)) } : {}),
       });
     }
+
+    for (const iface of d.interfaces as Array<Record<string, unknown>>) {
+      const bad = invalidInterfaceExt(iface.ext);
+      if (bad) return { ok: false, error: `Ungültige Erweiterung "${bad}" an Schnittstelle "${String(iface.id)}" auf "${d.id}".` };
+    }
+    const badExt = invalidDeviceExt(d.ext);
+    if (badExt) return { ok: false, error: `Ungültige Erweiterung "${badExt}" auf Gerät "${d.id}".` };
 
     // Verify subinterface parentId references exist on the same device
     for (const iface of interfaces) {
