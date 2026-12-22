@@ -284,8 +284,7 @@ export function createLabPanel(
 
         <div class="sim-lab-head">
           <small class="kicker">${esc(LAB_TOPICS.find((t) => t.id === lab.topic)?.title || '')}</small>
-          <h2 class="sim-lab-title">${esc(lab.title)}</h2>
-          ${lab.subtitle ? `<p class="sim-lab-subtitle">${esc(lab.subtitle)}</p>` : ''}
+          <h2 class="sim-lab-title">${esc(lab.subtitle || lab.title)}</h2>
           <div class="sim-lab-meta">
             <span class="sim-lab-diff ${esc(difficultyClass(lab.difficulty))}">${esc(lab.difficulty || 'Mittel')}</span>
             ${

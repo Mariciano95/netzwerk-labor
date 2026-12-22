@@ -1996,7 +1996,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             <span>Verbindung</span>
             <span class="sim-toggle ${effectiveUp ? 'up' : 'down'}">${isCut ? `${icon('alert', 12)} Kabelbruch` : effectiveUp ? `${icon('check', 12)} Aktiv` : `${icon('x', 12)} Getrennt`}</span>
           </div>
-          <div style="font-weight:800;font-size:13px">
+          <div style="font-weight:600;font-size:13px">
             ${esc(devA?.name || '?')} <code>${esc(ifA?.name || link.a.ifaceId)}</code>
             ↔
             ${esc(devB?.name || '?')} <code>${esc(ifB?.name || link.b.ifaceId)}</code>
@@ -2616,7 +2616,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
               <label for="simNatToggle">NAT/PAT</label>
               <button type="button" class="sim-toggle ${nat.enabled ? 'up' : 'down'}" id="simNatToggle">${nat.enabled ? 'Aktiv' : 'Aus'}</button>
             </div>
-            <div style="font-size:11px;font-weight:700;color:var(--ink-2)">Inside-Interfaces (LAN):</div>
+            <div style="font-size:11px;font-weight:600;color:var(--ink-2)">Inside-Interfaces (LAN):</div>
             <div class="sim-chk-list">
               ${dev.interfaces.map((iface) => `
                 <label class="sim-chk-chip">
@@ -2696,7 +2696,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           <div class="sim-acc-body">
             <div id="simAclErr" class="sim-inline-err"></div>
             ${aclCardsHtml}
-            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:2px">Regel hinzufügen</div>
+            <div style="font-size:11px;font-weight:600;color:var(--muted);margin-top:2px">Regel hinzufügen</div>
             <div class="sim-grid-3">
               <input type="text" class="sim-input" id="simAclName" list="simAclNameList" value="${esc(aclNames[0] || '')}" placeholder="ACL-Name" aria-label="ACL-Name">
               <datalist id="simAclNameList">${aclNames.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
@@ -2720,7 +2720,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
             </div>
             <button type="button" class="btn sm" id="simAddAclRuleBtn">+ Regel anfügen</button>
             ${aclNames.length ? `
-              <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-top:4px">Interface-Bindung</div>
+              <div style="font-size:11px;font-weight:600;color:var(--muted);margin-top:4px">Interface-Bindung</div>
               <table class="sim-mini-table">
                 <thead><tr><th>Port</th><th>ACL-In</th><th>ACL-Out</th></tr></thead>
                 <tbody>${bindRows}</tbody>
@@ -4091,8 +4091,8 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
           </tr>
         `).join('');
         return `
-          <div style="font-size:11px;font-weight:800;color:var(--ink-2)">
-            ${esc(acl.name)}${binds ? ` · <span style="font-weight:600;color:var(--muted)">${esc(binds)}</span>` : ''}
+          <div style="font-size:11px;font-weight:600;color:var(--ink-2)">
+            ${esc(acl.name)}${binds ? ` · <span style="font-weight:500;color:var(--muted)">${esc(binds)}</span>` : ''}
           </div>
           <table class="sim-mini-table">
             <thead><tr><th>#</th><th>Aktion</th><th>Regel</th><th style="text-align:right">Treffer</th></tr></thead>
@@ -4379,7 +4379,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
       loadedFromLab = true;
       syncLabModeUi();
       $('#simTabLab', view).hidden = false;
-      $('#simCrumbMode', view).textContent = `Lab · ${lab.title}`;
+      $('#simCrumbMode', view).textContent = 'Lab';
       document.title = `${lab.title} · Lab · Netzwerk Labor`;
       const targetView = lab.initialView === 'rack' ? 'rack' : 'logical';
       if (activeView !== targetView) {
@@ -4630,7 +4630,7 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
 
     const savedSection = saved.length
       ? `
-        <h2 class="sim-section-h page-h">GESPEICHERTE TOPOLOGIEN (${saved.length})</h2>
+        <h2 class="sim-section-h page-h">Gespeicherte Topologien (${saved.length})</h2>
         <div class="sim-saved-grid sim-saved-list">
           ${saved.map((s) => `
             <div class="card sim-preset-card" data-saved-id="${esc(s.id)}">
@@ -4650,28 +4650,27 @@ export function createSimulator({ lessonHref, lessonTitle, onShow, onProgressCha
     container.innerHTML = `
       <section class="sim-hero">
         <div>
-          <small class="kicker">NETZWERK-SIMULATOR · LERNMODUS &amp; SANDBOX</small>
           <h1>Eigene Netze bauen, im 19"-Rack patchen &amp; Labs lösen</h1>
-          <p class="lede">Baue Netze logisch oder direkt im physischen 19"-Schrank, konfiguriere VLANs, OSPF, DHCP, DNS, NAT/PAT, ACLs sowie IPv4 &amp; IPv6, prüfe Pakete im Byte-Inspektor (inkl. PCAP-Export) und trainiere mit ${labs.length} geführten FISI-Labs mit automatischer Auswertung.</p>
+          <p class="lede">Baue Netze am Bildschirm oder im 19"-Schrank und löse ${labs.length} Labs, die deine Lösung selbst prüfen.</p>
           <div class="sim-hero-actions">
             <a class="btn go" href="#/sim/sandbox">Freie Sandbox öffnen →</a>
             <button type="button" class="btn" id="simIdxImportBtn">JSON importieren</button>
             <input type="file" id="simIdxImportFile" accept=".json,application/json" hidden>
           </div>
-          <div id="simIdxMsg" style="margin-top:8px;font-size:12px;font-weight:700;color:var(--rust)"></div>
+          <div id="simIdxMsg" style="margin-top:8px;font-size:12px;font-weight:600;color:var(--rust)"></div>
         </div>
       </section>
 
       ${labs.length ? `
         <div class="sim-sec-h sim-section-h page-h">
-          <h2>GEFÜHRTE FISI-LABS (${labs.length})</h2>
-          <span>${solvedCount}/${labs.length} gelöst · automatische Auswertung</span>
+          <h2>Geführte Labs (${labs.length})</h2>
+          <span>${solvedCount}/${labs.length} gelöst</span>
         </div>
         <p class="sim-topic-intro">Jedes Thema beginnt mit einem Einstieg und endet prüfungsnah. Fang dort an, wo du in den Lektionen gerade bist.</p>
         ${topicSections}
       ` : ''}
 
-      <h2 class="sim-section-h page-h">STARTER-TOPOLOGIEN (${presets.length})</h2>
+      <h2 class="sim-section-h page-h">Starter-Topologien (${presets.length})</h2>
       <div class="sim-preset-grid">${presetCards}</div>
 
       ${savedSection}

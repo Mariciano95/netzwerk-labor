@@ -223,7 +223,7 @@ export function createLadezeit({ icon }) {
       <h1>Ladezeit-Labor</h1>
       <p class="lede">Zwischen Klick und Seite liegen mehrere Rundreisen durchs Netz. Ändere eine Bedingung und sieh, wohin die Wartezeit wandert. Verliere danach absichtlich ein Segment im Empfangsfach.</p>
       <section class="card lz-exps" aria-label="2-Minuten-Experimente">
-        <div class="lz-exps-head">${icon('flask', 13)} 2-MINUTEN-EXPERIMENTE · VORHERSAGEN, DANN TESTEN</div>
+        <div class="lz-exps-head">${icon('flask', 13)} 2-Minuten-Experimente: vorhersagen, dann testen</div>
         <div class="lz-exp-grid">
           ${EXPERIMENTS.map((exp) => `<button type="button" class="lz-exp${activeExp === exp.id ? ' is-active' : ''}" data-exp="${esc(exp.id)}" aria-pressed="${activeExp === exp.id}">
             <span class="lz-exp-t">${esc(exp.title)}</span>
@@ -256,9 +256,9 @@ export function createLadezeit({ icon }) {
         </section>
         <section class="card lz-main" aria-label="Ablauf">
           <div class="lz-head">
-            <div class="metric"><div class="k">ZEIT IM MODELL</div><div class="v" id="lzNow">0 ms</div></div>
-            <div class="metric"><div class="k">GANZER ABLAUF</div><div class="v" id="lzTotal" aria-live="polite">${ms(m.total)}</div></div>
-            <div class="metric"><div class="k">RUNDREISEN VOR DEM ERSTEN BYTE</div><div class="v" id="lzRtts"></div></div>
+            <div class="metric"><div class="k">Zeit im Modell</div><div class="v" id="lzNow">0 ms</div></div>
+            <div class="metric"><div class="k">Ganzer Ablauf</div><div class="v" id="lzTotal" aria-live="polite">${ms(m.total)}</div></div>
+            <div class="metric"><div class="k">Rundreisen vor dem ersten Byte</div><div class="v" id="lzRtts"></div></div>
             <div class="lz-ctrl">
               <button class="btn sm" id="lzPrev" type="button" aria-label="Schritt zurück">${icon('arrowL', 14)}</button>
               <button class="btn sm go" id="lzNext" type="button">Nächster Schritt ${icon('arrowR', 14)}</button>

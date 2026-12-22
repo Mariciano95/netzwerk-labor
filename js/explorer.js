@@ -90,7 +90,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
       </div>
     </div>
     <div class="card pe-cap" id="peCap">
-      <div class="tl-head"><span>PAKETMITSCHNITT</span><span id="peCount"></span></div>
+      <div class="tl-head"><span>Paketmitschnitt</span><span id="peCount"></span></div>
       <div class="pe-tablewrap"><table class="pe-table"><thead><tr><th>Nr.</th><th>Zeit</th><th>Quelle</th><th>Ziel</th><th>Protokoll</th><th>Info</th><th>Größe</th></tr></thead><tbody id="peRows"></tbody></table></div>
     </div>
   </section>
@@ -388,7 +388,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
     renderTry();
   }
   function setMetrics(k) {
-    const m = { PAKET: `${k.no} / ${st.p.packets.length}`, PROTOKOLL: k.proto, WEG: `${k.src} → ${k.dst}` };
+    const m = { Protokoll: k.proto, Weg: `${k.src} → ${k.dst}` };
     for (const el of view.querySelectorAll('#peMetrics .metric')) {
       const box = el.querySelector('.v'), v = m[el.dataset.k];
       if (box.textContent !== v) {
@@ -437,14 +437,14 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
   function renderNow(k, dir) {
     const p = st.p, el = $('#peNow', view);
     el.style.setProperty('--step-shift', `${dir * 14}px`);
-    el.innerHTML = `<div class="ph"><span>PAKET ${k.no} / ${p.packets.length}</span><span class="badge">${esc(k.phase || k.proto)}</span></div>
+    el.innerHTML = `<div class="ph"><span>Paket ${k.no} / ${p.packets.length}</span><span class="badge">${esc(k.phase || k.proto)}</span></div>
       <div class="step-copy${dir ? ' step-enter' : ''}"><h2>${esc(k.info)}</h2><p>${k.note || ''}</p>
       <div class="pe-route"><span class="pe-proto" style="--c:${KC[k.kind || 'data']}">${esc(k.proto)}</span><code>${esc(k.src)}</code> → <code>${esc(k.dst)}</code> · ${k.size} Byte</div></div>`;
   }
   function renderDetail(k) {
     const el = $('#peDetail', view), total = k.layers.reduce((s, l) => s + Math.max(l.b, 4), 0);
     delete el.dataset.pin;
-    el.innerHTML = `<div class="ph"><span>PAKETDETAILS</span><span style="color:var(--muted-2)">wie in Wireshark</span></div>
+    el.innerHTML = `<div class="ph"><span>Paketdetails</span><span style="color:var(--muted-2)">wie in Wireshark</span></div>
       <div class="pe-lbar">${k.layers.map((l) => `<i style="flex:${Math.max(l.b, 4) / total};background:${LC[l.c]}" title="${esc(l.n)} · ${l.b} Byte"></i>`).join('')}</div>
       <div class="pe-lkeys">${k.layers.map((l) => `<span><b style="background:${LC[l.c]}"></b>${esc(l.n)} <small>${l.b}</small></span>`).join('')}</div>
       ${hexGrid(k)}
@@ -509,7 +509,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
     const p = st.p, list = TRIES[p.id] || [], done = solved[p.id] || [];
     const el = $('#peTry', view);
     el.hidden = !list.length;
-    el.innerHTML = `<div class="ph"><span>PROBIER ES</span><span style="color:var(--muted-2)">${done.filter(Boolean).length} / ${list.length}</span></div>
+    el.innerHTML = `<div class="ph"><span>Probier es</span><span style="color:var(--muted-2)">${done.filter(Boolean).length} / ${list.length}</span></div>
       <p class="pe-try-h">Wähle ein Paket (Tabelle, Sequenz oder ←/→) und prüfe es.</p>
       ${list.map(([q, , why], j) => `<div class="pe-q ${done[j] ? 'ok' : ''}" data-q="${j}">
         <div class="pe-q-t"><i>${done[j] ? '✓' : j + 1}</i>${esc(q)}</div>
@@ -531,12 +531,12 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
   });
   function renderInfo(p) {
     const l = p.lesson && lessonTitle(p.lesson);
-    $('#peInfo', view).innerHTML = `<div class="ph"><span>STECKBRIEF</span><span class="badge">${esc(p.cat)}</span></div>
+    $('#peInfo', view).innerHTML = `<div class="ph"><span>Steckbrief</span><span class="badge">${esc(p.cat)}</span></div>
       <h2 style="margin-bottom:2px">${esc(p.name)}</h2><p class="pe-full">${esc(p.full)}</p><p>${p.desc}</p>
       <dl class="pe-facts">${p.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      <div class="ph" style="margin-top:14px">BEFEHLE</div>
+      <div class="ph" style="margin-top:14px">Befehle</div>
       <table class="t pe-cmds">${p.cmds.map(([os, c, w]) => `<tr><td>${esc(os)}</td><td><code>${esc(c)}</code>${w ? `<small>${esc(w)}</small>` : ''}</td></tr>`).join('')}</table>
-      <div class="ph" style="margin-top:14px">PRÜFUNGSFALLEN</div>
+      <div class="ph" style="margin-top:14px">Prüfungsfallen</div>
       <ul class="pe-traps">${p.traps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
       ${l ? `<a class="btn" style="margin-top:12px;display:inline-flex" href="${lessonHref(p.lesson)}">${icon('learn', 15)} Lektion: ${esc(l)} →</a>` : ''}`;
   }
@@ -558,7 +558,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
       $('#peChips', view).innerHTML = p.exam.map((e) => `<span class="chip ${EXAMS[e]}">${e}</span>`).join('') + `<span class="chip">Schicht ${esc(p.facts[0][1].split(' (')[0])}</span>`;
       $('#peLede', view).textContent = p.full;
       $('#pePhases', view).innerHTML = p.phases.map((ph, j) => `<span class="ph-chip" data-ph="${esc(ph)}"><b>${j + 1}</b>${esc(ph)}</span>`).join('');
-      $('#peMetrics', view).innerHTML = [['PAKET', '#'], ['PROTOKOLL', '◆'], ['WEG', '→']].map(([k, ic]) => `<div class="metric" data-k="${k}"><div class="k"><span>${ic}</span>${k}</div><div class="v">–</div></div>`).join('');
+      $('#peMetrics', view).innerHTML = ['Protokoll', 'Weg'].map((k) => `<div class="metric" data-k="${k}"><div class="k">${k}</div><div class="v">–</div></div>`).join('');
       $('#peRows', view).innerHTML = p.packets.map((k, j) => `<tr data-i="${j}" tabindex="0" aria-label="Paket ${k.no}: ${esc(k.proto)}, ${esc(k.info)}"><td>${k.no}</td><td>${k.time.toFixed(3)}s</td><td>${esc(k.src)}</td><td>${esc(k.dst)}</td>
         <td><span class="pe-proto" style="--c:${KC[k.kind || 'data']}">${esc(k.proto)}</span></td><td class="info">${esc(k.info)}</td><td>${k.size} B</td></tr>`).join('');
       renderInfo(p);
@@ -575,7 +575,7 @@ export function createExplorer({ lessonHref, lessonTitle, onShow }) {
   /* ---------- Katalog (Input bleibt stabil, Filter im Hash) ---------- */
   function renderIndex(page, q) {
     const initial = q !== undefined ? q : hashQuery();
-    page.innerHTML = `<div class="pe-hero"><div><small class="kicker">PROTOKOLL-EXPLORER · FISI & NETZWERKTECHNIK</small><h1>Wie das Netz wirklich spricht</h1>
+    page.innerHTML = `<div class="pe-hero"><div><small class="kicker">Protokoll-Explorer</small><h1>Wie das Netz wirklich spricht</h1>
       <p class="lede">${PROTOCOLS.length} Protokolle Paket für Paket: als 3D-Netz, als Sequenzdiagramm und als Mitschnitt wie in Wireshark. Jedes Header-Feld ist erklärt, dazu Ports, Befehle und Prüfungsfallen für die IHK-Prüfung (AP1, AP2) und die Praxis. „Profi“ markiert Stoff, der über die IHK hinausgeht.</p></div>
       <label class="search pe-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="peQ" placeholder="Protokoll, Port, Begriff…" value="${esc(initial)}" aria-label="Protokolle filtern" autocomplete="off"></label></div>
       <div id="peGrid"></div>`;

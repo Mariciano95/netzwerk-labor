@@ -14,6 +14,7 @@ import {
   getLabsForLesson,
 } from './sim/meta.js';
 import { icon } from './icons.js';
+import { nice } from './labels.js';
 import { PATH, PLACEMENT, pathKey, commitKey } from './path.js';
 import { createLadezeit } from './ladezeit.js';
 const lz = createLadezeit({ icon });
@@ -227,7 +228,7 @@ async function importProgressFile(file) {
 }
 
 let lastBackupStatus = null;
-function renderMasteryStrip({ withBackup = false } = {}) {
+function renderMasteryStrip({ onStart = false } = {}) {
   const done = LIVE.filter((l) => store.done[l.id]).length;
   const due = dueItems().length;
   const reviews = Object.values(store.review);
@@ -235,27 +236,34 @@ function renderMasteryStrip({ withBackup = false } = {}) {
   const peSolved = countExplorerSolved();
   const peTotal = totalExplorerTries();
   const simSum = simRef?.getStateSummary?.() || readSimSummary();
-  const simSub = `Labs · ${simSum.savedCount} Gespeichert`;
+  const simSub = `${simSum.savedCount} gespeichert`;
   const recent = store.drill.slice(-3);
   const recentTxt = recent.length
     ? recent.map((r) => `${r.ok}/${r.total ?? 10}`).join(' · ')
     : 'noch keine Runde';
-  const status = withBackup ? lastBackupStatus : null;
-  if (withBackup) lastBackupStatus = null;
-  return `<section class="card mastery-strip" aria-label="Lernstand${withBackup ? ' und Datensicherung' : ''}">
+  // Auf der Startseite zeigt schon der Ring die fertigen Lektionen (auf dem Handy fehlt er, dort per CSS sichtbar)
+  return `<section class="card mastery-strip" aria-label="Lernstand">
     <div class="mastery-stats">
-      <div class="mstat"><small>LEKTIONEN</small><b>${done}/${LIVE.length}</b></div>
-      <div class="mstat"><small>GESICHERT (SRS)</small><b>${mastered}</b><span>${due} fällig</span></div>
-      <div class="mstat"><small>EXPLORER</small><b>${peSolved}/${peTotal}</b><span>Aufgaben</span></div>
-      <div class="mstat"><small>SIMULATOR-LABS</small><b>${simSum.labDone}/${simSum.labTotal}</b><span>${esc(simSub)}</span></div>
-      <div class="mstat"><small>LETZTE RUNDEN</small><b>${esc(recentTxt)}</b></div>
+      <div class="mstat${onStart ? ' only-narrow' : ''}"><small>Lektionen</small><b>${done}/${LIVE.length}</b></div>
+      <div class="mstat"><small>Gesichert</small><b>${mastered}</b><span>${due} fällig</span></div>
+      <div class="mstat"><small>Explorer</small><b>${peSolved}/${peTotal}</b><span>Aufgaben</span></div>
+      <div class="mstat"><small>Simulator-Labs</small><b>${simSum.labDone}/${simSum.labTotal}</b><span>${esc(simSub)}</span></div>
+      <div class="mstat"><small>Letzte Runden</small><b>${esc(recentTxt)}</b></div>
     </div>
-    ${withBackup ? `<div class="mastery-backup">
-      <button type="button" class="btn sm" id="exportBtn">↓ Export (JSON)</button>
-      <button type="button" class="btn sm" id="importBtn">↑ Import (JSON)</button>
+  </section>`;
+}
+
+function renderBackup() {
+  const status = lastBackupStatus;
+  lastBackupStatus = null;
+  return `<section class="card backup-strip" aria-label="Datensicherung">
+    <p>Dein Lernstand liegt nur in diesem Browser.</p>
+    <div class="mastery-backup">
+      <button type="button" class="btn sm" id="exportBtn">Lernstand sichern</button>
+      <button type="button" class="btn sm" id="importBtn">Lernstand laden</button>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
-    </div>` : ''}
-    ${status ? `<div class="backup-msg ${status.ok ? 'ok' : 'no'}" id="backupMsg" role="status">${esc(status.msg)}</div>` : withBackup ? '<div class="backup-msg" id="backupMsg" role="status" hidden></div>' : ''}
+    </div>
+    <div class="backup-msg${status ? (status.ok ? ' ok' : ' no') : ''}" id="backupMsg" role="status"${status ? '' : ' hidden'}>${status ? esc(status.msg) : ''}</div>
   </section>`;
 }
 
@@ -367,11 +375,11 @@ $('#root').innerHTML = `
           <button class="btn sm auto-btn" id="autoBtn" type="button" aria-pressed="false" title="Schritte automatisch abspielen (A)">Auto</button></div>
       </div>
     </div>
-    <div class="card timeline"><div class="tl-head"><span>IN DIESER LEKTION</span><span id="tlCount"></span></div><div class="dots" id="dots"></div></div>
+    <div class="card timeline"><div class="tl-head"><span>In dieser Lektion</span><span id="tlCount"></span></div><div class="dots" id="dots"></div></div>
   </section>
   <section class="right">
     <div class="card panel" id="stepPanel"></div>
-    <div class="card panel"><div class="ph">DAS LERNST DU</div><ul class="objs" id="objs"></ul></div>
+    <div class="card panel"><div class="ph">Das lernst du</div><ul class="objs" id="objs"></ul></div>
     <div class="card panel src" id="sources"></div>
   </section>
 </main>
@@ -513,11 +521,11 @@ function openInspector(info, focus) {
   box.innerHTML = `<div class="insp-h"><div><small>${esc(type)} · ${esc(layer)}</small><h3 id="inspTitle">${esc(info.name)}</h3>${info.sub ? `<code>${esc(info.sub)}</code>` : ''}</div>
       <button class="iconbtn" type="button" id="inspClose" aria-label="Inspektor schließen">${icon('x', 14)}</button></div>
     <p class="insp-role">${role}</p>
-    ${info.flows.length ? `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><ul>${info.flows.map((f) => `<li class="insp-flow is-${f.state === 'läuft' ? 'live' : f.state === 'gleich' ? 'next' : 'done'}"><b>${f.role}</b> ${esc(f.label)} <span>${esc(f.from)} → ${esc(f.to)} · ${f.state === 'läuft' ? 'gerade unterwegs' : f.state === 'gleich' ? 'folgt gleich' : 'erledigt'}</span></li>`).join('')}</ul></div>`
-      : `<div class="insp-sec"><small>IN DIESEM SCHRITT</small><p class="insp-quiet">${info.hi ? 'Hervorgehoben, aber ohne Paketverkehr.' : 'Kein Paket läuft über dieses Gerät.'}</p></div>`}
-    ${info.table ? `<div class="insp-sec"><small>${esc(info.table.title).toUpperCase()} · STAND JETZT</small><table><tr>${info.table.cols.map((c) => `<th>${c}</th>`).join('')}</tr>${info.table.rows.length ? info.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${info.table.cols.length}" class="insp-quiet">(leer)</td></tr>`}</table>${info.table.later ? `<p class="insp-quiet">${info.table.later === 1 ? '1 Eintrag kommt' : `${info.table.later} Einträge kommen`} im Lauf dieses Schritts dazu.</p>` : ''}</div>` : ''}
-    ${info.links.length ? `<div class="insp-sec"><small>VERBUNDEN MIT</small><ul>${info.links.map((l) => `<li>${esc(l.peer)} <span>${LINK_NAME[l.kind] || esc(l.kind)}${l.note ? ` · ${esc(String(l.note).replace(/<[^>]*>/g, ''))}` : ''}</span></li>`).join('')}</ul></div>` : ''}
-    ${cmds.length ? `<div class="insp-sec"><small>SO SIEHST DU ES AM ECHTEN GERÄT</small><ul>${cmds.map(([t, c]) => `<li>${t} <code>${esc(c)}</code></li>`).join('')}</ul></div>` : ''}`;
+    ${info.flows.length ? `<div class="insp-sec"><small>In diesem Schritt</small><ul>${info.flows.map((f) => `<li class="insp-flow is-${f.state === 'läuft' ? 'live' : f.state === 'gleich' ? 'next' : 'done'}"><b>${f.role}</b> ${esc(f.label)} <span>${esc(f.from)} → ${esc(f.to)} · ${f.state === 'läuft' ? 'gerade unterwegs' : f.state === 'gleich' ? 'folgt gleich' : 'erledigt'}</span></li>`).join('')}</ul></div>`
+      : `<div class="insp-sec"><small>In diesem Schritt</small><p class="insp-quiet">${info.hi ? 'Hervorgehoben, aber ohne Paketverkehr.' : 'Kein Paket läuft über dieses Gerät.'}</p></div>`}
+    ${info.table ? `<div class="insp-sec"><small>${esc(info.table.title)} · Stand jetzt</small><table><tr>${info.table.cols.map((c) => `<th>${c}</th>`).join('')}</tr>${info.table.rows.length ? info.table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${info.table.cols.length}" class="insp-quiet">(leer)</td></tr>`}</table>${info.table.later ? `<p class="insp-quiet">${info.table.later === 1 ? '1 Eintrag kommt' : `${info.table.later} Einträge kommen`} im Lauf dieses Schritts dazu.</p>` : ''}</div>` : ''}
+    ${info.links.length ? `<div class="insp-sec"><small>Verbunden mit</small><ul>${info.links.map((l) => `<li>${esc(l.peer)} <span>${LINK_NAME[l.kind] || esc(l.kind)}${l.note ? ` · ${esc(String(l.note).replace(/<[^>]*>/g, ''))}` : ''}</span></li>`).join('')}</ul></div>` : ''}
+    ${cmds.length ? `<div class="insp-sec"><small>So siehst du es am echten Gerät</small><ul>${cmds.map(([t, c]) => `<li>${t} <code>${esc(c)}</code></li>`).join('')}</ul></div>` : ''}`;
   box.hidden = false;
   $('#inspClose').onclick = () => closeInspector(true);
   if (focus) box.focus({ preventScroll: true });
@@ -718,7 +726,7 @@ function renderTree() {
     openDrawer(false);
     location.hash = href;
   });
-  $('#prog').innerHTML = `<div style="display:flex;justify-content:space-between"><span>FORTSCHRITT</span><span>${done} / ${live} fertig</span></div><div class="bar"><i style="width:${(done / live) * 100}%"></i></div>${planned ? `<small style="font-weight:500;color:var(--muted)">${planned} weitere Lektionen geplant</small>` : ''}`;
+  $('#prog').innerHTML = `<div style="display:flex;justify-content:space-between"><span>Fortschritt</span><span>${done} / ${live} fertig</span></div><div class="bar"><i style="width:${(done / live) * 100}%"></i></div>${planned ? `<small style="font-weight:500;color:var(--muted)">${planned} weitere Lektionen geplant</small>` : ''}`;
   drawer.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', (b.dataset.go === '#/' && (cur.view === 'lesson' || cur.view === 'start')) || b.dataset.go === '#/' + cur.view));
 }
 
@@ -902,7 +910,7 @@ function showLesson(lesson, step, corrected) {
     $('#title').textContent = lesson.title;
     $('#chips').innerHTML = `<span class="chip y">${icon('clock', 13)} ${lesson.min} Min.</span><span class="chip g">${icon('level', 13)} ${lesson.level}</span><span class="chip v">${icon('steps', 13)} ${lesson.steps.length} Schritte</span>`;
     $('#lede').textContent = lesson.lede;
-    $('#metrics').innerHTML = lesson.metrics.map(([k, ic]) => `<div class="metric" data-k="${k}"><div class="k"><span>${ic}</span>${k}</div><div class="v">–</div></div>`).join('');
+    $('#metrics').innerHTML = lesson.metrics.map(([k]) => `<div class="metric" data-k="${k}"><div class="k">${nice(k)}</div><div class="v">–</div></div>`).join('');
     $('#legend').innerHTML = lesson.scene.type === 'net'
       ? `<span><i style="background:#a6d38b"></i>Frame</span><span><i style="background:#e5534b"></i>Broadcast</span><span><i style="background:#7fc278"></i>Antwort</span><span><i style="background:#93c0ef"></i>IP-Header</span>`
       : lesson.scene.type === 'octet' ? `<span><i style="background:#a6d38b"></i>Bit = 1</span><span><i style="background:#d0d0d2"></i>Bit = 0</span><span><i style="background:#f6cfa8"></i>wird geprüft</span>`
@@ -915,7 +923,7 @@ function showLesson(lesson, step, corrected) {
     const protoCards = matchedProtos.map((p) => {
       const tries = (TRIES[p.id] || []).length;
       return `<a class="proto-cta" href="#/p/${p.id}">
-        <small>PROTOKOLL-EXPLORER (INTERAKTIV)</small>
+        <small>Protokoll-Explorer</small>
         <b>${icon('protocol', 14)} ${esc(p.name)} Paket für Paket →</b>
         <span>${p.packets.length} Pakete${tries ? ` · ${tries} ${tries === 1 ? 'Aufgabe' : 'Aufgaben'}` : ''}</span>
       </a>`;
@@ -925,15 +933,15 @@ function showLesson(lesson, step, corrected) {
       const solved = isSimLabSolved(lab.id);
       const meta = [lab.difficulty, lab.durationMin ? `~${lab.durationMin} Min.` : ''].filter(Boolean).join(' · ');
       return `<a class="sim-lab-cta${solved ? ' solved' : ''}" href="#/sim/lab/${esc(lab.id)}">
-        <small>SIMULATOR-LAB (PRAXIS)${solved ? ' · ✓ GELÖST' : ''}</small>
+        <small>Simulator-Lab${solved ? ' · gelöst' : ''}</small>
         <b>${solved ? icon('check', 14) : icon('sim', 14)} ${esc(lab.title)} →</b>
         <span>${esc(lab.subtitle || lab.desc || 'Geführte Aufgabe im Netzwerk-Simulator')}${meta ? ` · ${esc(meta)}` : ''}</span>
       </a>`;
     }).join('');
-    $('#sources').innerHTML = `<div class="ph">QUELLEN</div>
+    $('#sources').innerHTML = `<div class="ph">Quellen</div>
       ${protoCards}
       ${labCards}
-      <div class="primary"><small>KOSTENLOSES VIDEO (EXTERN)</small><a href="${jit.url}" target="_blank" rel="noopener">Jeremy's IT Lab · ${jit.day}: ${jit.title} ${icon('ext', 12, 'ext')}</a></div>
+      <div class="primary"><small>Kostenloses Video (extern)</small><a href="${jit.url}" target="_blank" rel="noopener">Jeremy's IT Lab · ${jit.day}: ${jit.title} ${icon('ext', 12, 'ext')}</a></div>
       ${lesson.sources.filter(([t]) => !t.includes(jit.day)).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t} ${icon('ext', 12, 'ext')}</a>`).join('')}
       ${lesson.old ? `<a href="${lesson.old}" target="_blank" rel="noopener">Ausführliche Text-Lektion mit Drill ${icon('ext', 12, 'ext')}</a>` : ''}
       ${jit.url.includes('/@') ? `<small style="display:block;color:var(--muted-2);margin-top:6px">Im Kanal nach „${jit.day}“ suchen.</small>` : ''}
@@ -1085,7 +1093,7 @@ function renderStep(lesson, i, s, direction) {
   }
   panel.style.setProperty('--step-shift', `${direction * 14}px`);
   panel.innerHTML = `
-    <div class="ph"><span>SCHRITT ${i + 1} / ${n}</span><span class="badge ${s.tag}">${s.tag}</span></div>
+    <div class="ph"><span>Schritt ${i + 1} / ${n}</span><span class="badge ${s.tag}">${nice(s.tag)}</span></div>
     <div class="step-copy${outgoing ? ' step-enter' : ''}">
       <h2>${s.title}</h2>
       ${s.text.map((p) => (p.startsWith('<pre') ? p : `<p>${p}</p>`)).join('')}
@@ -1094,9 +1102,9 @@ function renderStep(lesson, i, s, direction) {
           ${Array.from({ length: 8 }, (_, bit) => `<button type="button" class="btn sm" data-bit="${bit}" aria-label="Stellenwert ${128 >> bit}" aria-pressed="false">${128 >> bit}</button>`).join('')}
         </div>
         <p style="margin:8px 0"><output></output></p>
-        <div class="tip goalmsg" hidden style="background:var(--green)"><div class="ic">✓</div><div><small>GESCHAFFT</small>Richtig eingestellt. Probier noch 99 und 240.</div></div>
+        <div class="tip goalmsg" hidden style="background:var(--green)"><div class="ic">✓</div><div><small>Geschafft</small>Richtig eingestellt. Probier noch 99 und 240.</div></div>
       </div>` : ''}
-      ${s.tip ? `<div class="tip"><div class="ic">${ICON.bulb}</div><div><small>GUT ZU WISSEN</small>${s.tip}</div></div>` : ''}
+      ${s.tip ? `<div class="tip"><div class="ic">${ICON.bulb}</div><div><small>Gut zu wissen</small>${s.tip}</div></div>` : ''}
     </div>
     <div class="nav">
       <button class="btn" id="prev" ${i === 0 ? 'disabled' : ''}>${ICON.arrowL} Zurück</button>
@@ -1300,20 +1308,18 @@ function renderStart() {
   $('#page').innerHTML = `
     <section class="hero card">
       <div class="hero-txt">
-        <div class="kick">Netzwerktechnik · interaktiv · auf Deutsch</div>
         <h1>Netzwerke verstehen, <mark>einen Schritt</mark> nach dem anderen.</h1>
         <p class="lede">${LIVE.length} Lektionen mit 3D-Netzwerken zum Drehen, Anhalten und Wiederholen. Jede endet mit einer Abfrage. Fachbegriffe und Befehle auf Englisch, so wie in der Prüfung.</p>
         <div class="hero-cta">
           ${next ? `<a class="btn go" href="${lessonHash(next.id, savedStep)}"><span><small>${store.last ? 'Weiterlernen' : 'Loslegen'}</small>${esc(next.title)}</span>→</a>` : `<a class="btn go" href="#/ueben">${icon('practice', 15)} Üben →</a>`}
-          <a class="btn" href="#/pfad">${icon('path', 15)} Lernpfad &amp; Einstufung</a>
           <a class="btn" href="#/sim">${icon('sim', 15)} Simulator</a>
-          <a class="btn" href="#/ladezeit">${icon('timer', 15)} Ladezeit-Labor</a>
           ${due > 0 ? `<a class="btn hero-due" href="#/ueben/faellig">${icon('practice', 15)} Heute fällig: ${due}</a>` : ''}
         </div>
+        <p class="hero-more"><a href="#/pfad">${icon('path', 14)} Lernpfad &amp; Einstufung</a><a href="#/ladezeit">${icon('timer', 14)} Ladezeit-Labor</a></p>
       </div>
       <div class="hero-stat">${ring(done / LIVE.length)}<b>${done}<small>/${LIVE.length}</small></b><span>Lektionen fertig</span></div>
     </section>
-    ${renderMasteryStrip({ withBackup: true })}
+    ${renderMasteryStrip({ onStart: true })}
     ${renderWeakSpots({ showEmptyTip: true })}
     <div class="secgrid">
       ${SECTIONS.map((s) => {
@@ -1321,13 +1327,14 @@ function renderStart() {
         const planned = s.lessons.length - live.length;
         return `<div class="card seccard">
           <div class="sc-head"><span class="fold" style="background:${s.color}"></span><span class="n">${s.n}</span><b>${s.title}</b><small>${d}/${s.lessons.length}</small></div>
-          <div class="sc-dom">${s.domain}</div>
+          ${s.domain === s.title ? '' : `<div class="sc-dom">${s.domain}</div>`}
           <div class="sc-list">${s.lessons.map((l) => `<a class="lchip ${l.steps ? 'live' : 'plan'} ${store.done[l.id] ? 'done' : ''}" href="${lessonHash(l.id)}">${store.done[l.id] ? icon('check', 12) + ' ' : ''}${l.title}</a>`).join('')}</div>
           <div class="sc-bar"><i style="width:${(d / s.lessons.length) * 100}%;background:${s.color}"></i></div>
-          <small class="sc-foot">${live.length} spielbar${planned ? ` · ${planned} geplant` : ''}</small>
+          ${planned ? `<small class="sc-foot">${live.length} spielbar · ${planned} geplant</small>` : ''}
         </div>`;
       }).join('')}
     </div>
+    ${renderBackup()}
     <footer class="card about">
       <b>Über dieses Projekt</b>
       <p class="author">${icon('user', 14)} Erstellt von <b>Robert Marić</b></p>
@@ -1349,8 +1356,8 @@ function renderPlanned(l) {
     <div class="planned">
       <div class="card box"><div class="empty3d"><div style="text-align:center"><div>${icon('sim', 34)}</div>3D-Bühne entsteht mit der Lektion</div></div></div>
       <div style="display:flex;flex-direction:column;gap:14px">
-        <div class="card box"><h3>DAS LERNST DU</h3><ul class="objs">${l.plan.map((p) => `<li><i></i>${p}</li>`).join('')}</ul></div>
-        <div class="card box"><h3>BIS DAHIN</h3><p style="margin:0;font-size:12.5px">Das Thema gibt es schon als kostenloses Video: ${l.jit.day} bei <a href="https://www.youtube.com/@JeremysITLab" target="_blank" rel="noopener">Jeremy's IT Lab ${icon('ext', 12, 'ext')}</a> anschauen.</p></div>
+        <div class="card box"><h3>Das lernst du</h3><ul class="objs">${l.plan.map((p) => `<li><i></i>${p}</li>`).join('')}</ul></div>
+        <div class="card box"><h3>Bis dahin</h3><p style="margin:0;font-size:13px">Das Thema gibt es schon als kostenloses Video: ${l.jit.day} bei <a href="https://www.youtube.com/@JeremysITLab" target="_blank" rel="noopener">Jeremy's IT Lab ${icon('ext', 12, 'ext')}</a> anschauen.</p></div>
         <div class="nav" style="grid-template-columns:1fr 1fr">
           ${prev ? `<a class="btn" href="${lessonHash(prev.id)}" style="text-decoration:none">${ICON.arrowL} ${prev.title}</a>` : '<span></span>'}
           ${next ? `<a class="btn go" href="${lessonHash(next.id)}" style="text-decoration:none"><span><small>Weiter:</small>${next.title}</span>${ICON.arrowR}</a>` : ''}
@@ -1683,25 +1690,25 @@ function renderSpick() {
   $('#page').innerHTML = `<div class="spick">
     <h1>Spickzettel</h1><p class="lede">Die verdichtete Essenz des Kurses. Druckt sauber auf eine A4-Seite (⌘P / Strg+P).</p>
     <div class="grid3">
-      <div class="card box"><h3><span class="n">1</span>STELLENWERTE</h3>
+      <div class="card box"><h3><span class="n">1</span>Stellenwerte</h3>
         <table class="t"><tr>${[128, 64, 32, 16, 8, 4, 2, 1].map((v) => `<td style="text-align:center">${v}</td>`).join('')}</tr></table>
         <p style="font-size:12px;margin:8px 0 0">Binär → dezimal: 1-Bits addieren.<br>Dezimal → binär: von links abziehen.<br>Oktett: 0 bis 255.</p></div>
-      <div class="card box"><h3><span class="n">2</span>SCHICHTEN & PDUs</h3>
+      <div class="card box"><h3><span class="n">2</span>Schichten & PDUs</h3>
         <table class="t"><tr><th>#</th><th>Schicht</th><th>PDU</th><th>Adresse</th></tr>
         <tr><td>4</td><td>Transport</td><td>Segment / Datagramm</td><td>Port</td></tr><tr><td>3</td><td>Vermittlung</td><td>Paket</td><td>IP</td></tr>
         <tr><td>2</td><td>Sicherung</td><td>Frame</td><td>MAC</td></tr><tr><td>1</td><td>Bitübertragung</td><td>Bits</td><td>–</td></tr></table></div>
-      <div class="card box"><h3><span class="n">3</span>SWITCH-ENTSCHEIDUNGEN</h3>
+      <div class="card box"><h3><span class="n">3</span>Switch-Entscheidungen</h3>
         <table class="t"><tr><td>lernen</td><td>aus der Quell-MAC</td></tr><tr><td>weiterleiten</td><td>Ziel bekannt</td></tr><tr><td>fluten</td><td>Ziel unbekannt / Broadcast</td></tr><tr><td>aging</td><td>300 s</td></tr></table></div>
     </div>
     <div class="grid2" style="margin-top:14px">
-      <div class="card box"><h3><span class="n">4</span>SUBNETZ-TABELLE (LETZTES OKTETT)</h3>
+      <div class="card box"><h3><span class="n">4</span>Subnetz-Tabelle (letztes Oktett)</h3>
         <table class="t"><tr><th>Präfix</th><th>Maske</th><th>Block</th><th>Subnetze aus /24</th><th>Hosts</th></tr>${rows}</table>
         <p style="font-size:12px;margin:8px 0 0">Blockgröße = 256 − Maske · nutzbare Hosts (normale Subnetze) = 2^h − 2 · Netz = größtes Vielfaches ≤ Host</p></div>
-      <div class="card box"><h3><span class="n">5</span>ARP & PAKETREISE</h3>
+      <div class="card box"><h3><span class="n">5</span>ARP & Paketreise</h3>
         <table class="t"><tr><td>ARP Request</td><td>Broadcast ff:ff:ff:ff:ff:ff</td></tr><tr><td>ARP Reply</td><td>Unicast</td></tr>
         <tr><td>fremdes Netz</td><td>an Standard-Gateway</td></tr><tr><td>MAC</td><td>wechselt pro Hop</td></tr><tr><td>IP</td><td>bleibt Ende-zu-Ende</td></tr><tr><td>TTL</td><td>−1 pro Router</td></tr></table></div>
     </div>
-    <div class="card box" style="margin-top:14px"><h3><span class="n">6</span>CLI-BEFEHLE</h3>
+    <div class="card box" style="margin-top:14px"><h3><span class="n">6</span>CLI-Befehle</h3>
       <div class="grid2"><pre>show interfaces brief
 show mac-table
 show vlans
@@ -1725,9 +1732,9 @@ set route default via 10.0.0.1
 set vrrp 1 interface eth0 ip 10.0.0.1
 save config</pre></div></div>
     <div class="grid3" style="margin-top:14px">
-      <div class="card box"><h3><span class="n">7</span>PORTS</h3><table class="t"><tr><th>TCP</th></tr><tr><td>FTP 20/21 · SSH 22 · Telnet 23</td></tr><tr><td>SMTP 25 · HTTP 80 · HTTPS 443</td></tr><tr><th>UDP</th></tr><tr><td>DHCP 67/68 · TFTP 69 · SNMP 161</td></tr><tr><td>Syslog 514 · DNS 53 (auch TCP)</td></tr></table></div>
-      <div class="card box"><h3><span class="n">8</span>ROUTING & STP</h3><table class="t"><tr><td>AD</td><td>connected 0 · static 1 · OSPF 110</td></tr><tr><td>Wahl</td><td>längstes Präfix zuerst</td></tr><tr><td>Root Bridge</td><td>niedrigste Bridge-ID</td></tr><tr><td>STP-Kosten</td><td>100M 19 · 1G 4 · 10G 2</td></tr><tr><td>OSPF Hello</td><td>224.0.0.5 · 10 s / 40 s</td></tr></table></div>
-      <div class="card box"><h3><span class="n">9</span>DIENSTE & SICHERHEIT</h3><table class="t"><tr><td>DHCP</td><td>Discover · Offer · Request · Ack</td></tr><tr><td>NAT/PAT</td><td>inside local → inside global</td></tr><tr><td>ACL std</td><td>nur Quelle · nah am Ziel</td></tr><tr><td>ACL ext</td><td>Quelle/Ziel/Port · nah an Quelle</td></tr><tr><td>Port Security</td><td>max 1 · Verstoß → Port gesperrt</td></tr></table></div>
+      <div class="card box"><h3><span class="n">7</span>Ports</h3><table class="t"><tr><th>TCP</th></tr><tr><td>FTP 20/21 · SSH 22 · Telnet 23</td></tr><tr><td>SMTP 25 · HTTP 80 · HTTPS 443</td></tr><tr><th>UDP</th></tr><tr><td>DHCP 67/68 · TFTP 69 · SNMP 161</td></tr><tr><td>Syslog 514 · DNS 53 (auch TCP)</td></tr></table></div>
+      <div class="card box"><h3><span class="n">8</span>Routing & STP</h3><table class="t"><tr><td>AD</td><td>connected 0 · static 1 · OSPF 110</td></tr><tr><td>Wahl</td><td>längstes Präfix zuerst</td></tr><tr><td>Root Bridge</td><td>niedrigste Bridge-ID</td></tr><tr><td>STP-Kosten</td><td>100M 19 · 1G 4 · 10G 2</td></tr><tr><td>OSPF Hello</td><td>224.0.0.5 · 10 s / 40 s</td></tr></table></div>
+      <div class="card box"><h3><span class="n">9</span>Dienste & Sicherheit</h3><table class="t"><tr><td>DHCP</td><td>Discover · Offer · Request · Ack</td></tr><tr><td>NAT/PAT</td><td>inside local → inside global</td></tr><tr><td>ACL std</td><td>nur Quelle · nah am Ziel</td></tr><tr><td>ACL ext</td><td>Quelle/Ziel/Port · nah an Quelle</td></tr><tr><td>Port Security</td><td>max 1 · Verstoß → Port gesperrt</td></tr></table></div>
     </div>
   </div>`;
 }
@@ -1802,7 +1809,7 @@ function renderPlacementCard() {
     <div class="pf-place-head">
       <div>
         <h2>${icon('target', 16)} Einstufungstest (2 Min.)</h2>
-        <p style="margin:3px 0 0;color:var(--muted);font-size:12.5px">${pl
+        <p style="margin:3px 0 0;color:var(--muted);font-size:13px">${pl
           ? 'Dein persönlicher Einstieg ist aktiv. Du kannst den Test jederzeit wiederholen oder zurücksetzen.'
           : '9 kurze Diagnosefragen (1 pro Etappe) zeigen dir sofort, wo du einsteigen solltest und welche Etappen schon sitzen.'}</p>
       </div>
@@ -1826,7 +1833,7 @@ function renderPlacementCard() {
         const showEval = placementSubmitted && Number.isInteger(picked);
         const isRight = showEval && picked === q.ok;
         return `<div class="pf-place-q" data-n="${q.n}">
-          <div class="pf-place-qt"><span class="n" style="display:block;font-size:11px;color:var(--muted-2);font-weight:600;margin-bottom:2px">Etappe ${+q.n} · ${esc(sec.title)}</span><b>${esc(q.q)}</b></div>
+          <div class="pf-place-qt"><span class="n" style="display:block;font-size:11px;color:var(--muted-2);font-weight:500;margin-bottom:2px">Etappe ${+q.n} · ${esc(sec.title)}</span><b>${esc(q.q)}</b></div>
           <div class="pf-place-opts">
             ${placementOrder.get(q.n).map((idx) => {
               const opt = q.opts[idx];
@@ -1889,12 +1896,12 @@ function renderPfad() {
         </summary>
         <p class="pf-goal">${icon('target', 14)} ${st.goal}</p>
         <div class="pf-grid">
-          <div class="pf-box"><small>${icon('flask', 13)} EXPERIMENT · 2 MIN.</small><p>${st.experiment.text}</p><a class="btn sm" href="${st.experiment.href}">${esc(st.experiment.label)} →</a></div>
+          <div class="pf-box"><small>${icon('flask', 13)} Experiment · 2 Min.</small><p>${st.experiment.text}</p><a class="btn sm" href="${st.experiment.href}">${esc(st.experiment.label)} →</a></div>
           ${stageCommit(st, 'predict', 'Verstanden, wenn du vorhersagen kannst:', st.predict)}
-          <div class="pf-box pf-warn"><small>${icon('alert', 13)} TYPISCHER FEHLER</small><p>${st.mistake}</p></div>
-          <div class="pf-box"><small>${icon('practice', 13)} ÜBUNG</small><p>${st.practice.text}</p><a class="btn sm" href="${st.practice.href}">${esc(st.practice.label)} →</a></div>
+          <div class="pf-box pf-warn"><small>${icon('alert', 13)} Typischer Fehler</small><p>${st.mistake}</p></div>
+          <div class="pf-box"><small>${icon('practice', 13)} Übung</small><p>${st.practice.text}</p><a class="btn sm" href="${st.practice.href}">${esc(st.practice.label)} →</a></div>
         </div>
-        <div class="pf-check"><small>${icon('bulb', 13)} FEYNMAN-SELBSTTEST · KANNST DU ES LAUT IN 2 SÄTZEN ERKLÄREN?</small>
+        <div class="pf-check"><small>${icon('bulb', 13)} Feynman-Selbsttest: Kannst du es laut in 2 Sätzen erklären?</small>
           ${st.check.map((c, i) => `<label><input type="checkbox" data-k="${pathKey(st.n, i)}" ${store.goals[pathKey(st.n, i)] ? 'checked' : ''}> <span>${c}</span></label>`).join('')}
         </div>
         ${stageCommit(st, 'challenge', 'Challenge', st.challenge)}

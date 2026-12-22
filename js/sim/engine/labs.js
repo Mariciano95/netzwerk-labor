@@ -807,7 +807,7 @@ const BASE_LABS = [
         tasks: [
             'Lege auf SW2 die VLANs 10 (Technik) und 20 (Vertrieb) an.',
             'Weise auf SW2 den Port eth0 (PC3) als Access-Port VLAN 10 und eth1 (PC4) als Access-Port VLAN 20 zu.',
-            'Konfiguriere auf BEIDEN Switches die Uplink-Verbindung eth2 als 802.1Q-Trunk mit erlaubten VLANs 10 und 20.',
+            'Konfiguriere auf beiden Switches die Uplink-Verbindung eth2 als 802.1Q-Trunk mit erlaubten VLANs 10 und 20.',
             'Teste, dass PC1 ↔ PC3 (VLAN 10) und PC2 ↔ PC4 (VLAN 20) kommunizieren, während VLAN 10 und 20 isoliert bleiben.',
         ],
         hints: [

@@ -13,7 +13,7 @@ const G = '#7fc278', R = '#e5534b', Y = '#e8a33a', OFF = '#d9cfc1';
 const rsNet = {
   type: 'net', view: { w: 16, h: 12, target: [0, 1.2, 0.3] },
   devices: [
-    { id: 's1', kind: 'switch', pos: [0, -3.8], label: 'SW1', sub: 'Prio 4097 · ♛ Root', ports: 2 },
+    { id: 's1', kind: 'switch', pos: [0, -3.8], label: 'SW1', sub: 'Prio 4097 · Root', ports: 2 },
     { id: 's2', kind: 'switch', pos: [-5.2, 1.8], label: 'SW2', sub: 'Prio 32769', ports: 2 },
     { id: 's3', kind: 'switch', pos: [5.2, 1.8], label: 'SW3', sub: 'Prio 32769', ports: 3 },
     { id: 'pc', kind: 'pc', pos: [5.6, 7.0], label: 'PC A' },
